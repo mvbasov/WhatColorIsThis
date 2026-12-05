@@ -11,8 +11,8 @@ android {
         applicationId "net.basov.whatcoloristhis"
         minSdk 24
         targetSdk 35
-        versionCode 12
-        versionName "2.9.0"
+        versionCode 14
+        versionName "2.9.1"
         project.base.archivesName.set("WhatColorIsThis-v${versionName}")
     }
 

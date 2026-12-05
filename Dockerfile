@@ -51,7 +51,7 @@ CMD ["/bin/bash", "-c", "\
       -storepass \"$KEYSTORE_PASSWORD\" \
       -alias \"$KEY_ALIAS\" \
       -keypass \"$KEY_PASSWORD\" \
-      -keyalg RSA -keysize 2048 -validity 10000 \
-      -dname 'CN=CameraColorPicker, OU=Dev, O=Local, L=City, S=State, C=US'; \
+      -keyalg RSA -keysize 2048 -validity 18250 \
+      -dname 'CN=WhatColorIsThis, OU=Dev, O=Local, L=City, S=State, C=UN'; \
   fi && \
   gradle assembleRelease --no-daemon"]
