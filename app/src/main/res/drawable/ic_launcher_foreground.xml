@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Red arc (-90 deg to 30 deg) -->
+    <path
+        android:pathData="M 54,30 A 24,24 0 0,1 74.78,66"
+        android:strokeColor="#FF5252"
+        android:strokeWidth="6"
+        android:strokeLineCap="butt" />
+
+    <!-- Green arc (30 deg to 150 deg) -->
+    <path
+        android:pathData="M 74.78,66 A 24,24 0 0,1 33.22,66"
+        android:strokeColor="#69F0AE"
+        android:strokeWidth="6"
+        android:strokeLineCap="butt" />
+
+    <!-- Blue arc (150 deg to 270 deg) -->
+    <path
+        android:pathData="M 33.22,66 A 24,24 0 0,1 54,30"
+        android:strokeColor="#448AFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="butt" />
+
+    <!-- Center crosshair reticle -->
+    <path
+        android:pathData="M 54,48 A 6,6 0 1,0 54,60 A 6,6 0 1,0 54,48 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5" />
+    <path
+        android:pathData="M 54,38 L 54,45 M 54,63 L 54,70 M 38,54 L 45,54 M 63,54 L 70,54"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round" />
+</vector>

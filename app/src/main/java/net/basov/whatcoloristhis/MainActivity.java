@@ -1,0 +1,1160 @@
+package net.basov.whatcoloristhis;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ImageFormat;
+import android.graphics.Paint;
+import android.graphics.SurfaceTexture;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.view.Gravity;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.ImageButton;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.nio.ByteBuffer;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+
+    private static final int REQ_CAMERA = 100;
+    private static final String PREFS_NAME = "color_picker_prefs";
+    private static final String KEY_HISTORY = "color_history";
+    private static final String KEY_LEFT_HAND = "cfg_left_hand";
+    private static final String KEY_ARC_RADIUS = "cfg_arc_radius";
+    private static final String KEY_RECT_SAMPLE = "cfg_rect_sample";
+    private static final String KEY_RECT_SIZE = "cfg_rect_size";
+    private static final int MAX_HISTORY = 50;
+
+    private TextureView textureView;
+    private View reticle;
+    private View colorSwatch;
+    private TextView hexLabel;
+    private ImageButton historyButton;
+    private ImageButton captureButton;
+    private ImageButton flashButton;
+    private ImageButton configButton;
+
+    private boolean isLeftHand = false;
+    private int arcRadiusDp = 148;
+    private boolean useRectSample = false;
+    private int rectHalfSize = 5;
+
+    private CameraDevice cameraDevice;
+    private CameraCaptureSession captureSession;
+    private CaptureRequest.Builder previewBuilder;
+    private ImageReader imageReader;
+    private HandlerThread bgThread;
+    private Handler bgHandler;
+
+    private boolean isFlashOn = false;
+    private boolean isResumed = false;
+    private boolean isOpeningCamera = false;
+    private boolean permissionRequested = false;
+    private int currentColor = Color.BLACK;
+    private long lastSampleTime = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        loadConfig();
+        buildUi();
+    }
+
+    private void loadConfig() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        isLeftHand = prefs.getBoolean(KEY_LEFT_HAND, false);
+        arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, 148);
+        useRectSample = prefs.getBoolean(KEY_RECT_SAMPLE, false);
+        rectHalfSize = prefs.getInt(KEY_RECT_SIZE, 5);
+    }
+
+    private void buildUi() {
+        FrameLayout root = new FrameLayout(this);
+
+        // 1. Live Camera Preview
+        textureView = new TextureView(this);
+        root.addView(textureView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // 2. Center Reticle Crosshair (Point or Small Rectangle)
+        reticle = new View(this) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            {
+                paint.setColor(Color.WHITE);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(4f);
+            }
+            @Override
+            protected void onDraw(Canvas canvas) {
+                float cx = getWidth() / 2f;
+                float cy = getHeight() / 2f;
+                if (useRectSample) {
+                    float half = Math.max(12f, rectHalfSize * 4.4f);
+                    float outer = half + 20f;
+                    canvas.drawRect(cx - half, cy - half, cx + half, cy + half, paint);
+                    canvas.drawLine(cx - outer, cy, cx - half, cy, paint);
+                    canvas.drawLine(cx + half, cy, cx + outer, cy, paint);
+                    canvas.drawLine(cx, cy - outer, cx, cy - half, paint);
+                    canvas.drawLine(cx, cy + half, cx, cy + outer, paint);
+                } else {
+                    canvas.drawCircle(cx, cy, 24f, paint);
+                    canvas.drawLine(cx - 40f, cy, cx - 12f, cy, paint);
+                    canvas.drawLine(cx + 12f, cy, cx + 40f, cy, paint);
+                    canvas.drawLine(cx, cy - 40f, cx, cy - 12f, paint);
+                    canvas.drawLine(cx, cy + 12f, cx, cy + 40f, paint);
+                }
+            }
+        };
+        root.addView(reticle, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // 3. Top Floating Color Readout Pill (tap to copy)
+        LinearLayout infoPill = new LinearLayout(this);
+        infoPill.setOrientation(LinearLayout.HORIZONTAL);
+        infoPill.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(0xCC1A1A1A);
+        pillBg.setCornerRadius(dp(16));
+        infoPill.setBackground(pillBg);
+        infoPill.setPadding(dp(14), dp(10), dp(18), dp(10));
+        infoPill.setOnClickListener(v -> copyColorToClipboard(currentColor));
+
+        colorSwatch = new View(this);
+        colorSwatch.setBackgroundColor(Color.BLACK);
+        LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        swatchLp.setMarginEnd(dp(14));
+        infoPill.addView(colorSwatch, swatchLp);
+
+        hexLabel = new TextView(this);
+        hexLabel.setText("#000000\nRGB(0, 0, 0)");
+        hexLabel.setTextColor(Color.WHITE);
+        hexLabel.setTextSize(16f);
+        hexLabel.setTypeface(Typeface.MONOSPACE);
+        infoPill.addView(hexLabel);
+
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        pillLp.topMargin = dp(40);
+        root.addView(infoPill, pillLp);
+
+        // 4. Three Icon-Only Circular Buttons in a Thumb Arc + Config Button
+        historyButton = createArcButton(R.drawable.ic_history, "History", false);
+        historyButton.setOnClickListener(v -> showHistoryDialog());
+        root.addView(historyButton);
+
+        captureButton = createArcButton(R.drawable.ic_capture, "Capture", true);
+        captureButton.setOnClickListener(v -> captureCurrentColor());
+        root.addView(captureButton);
+
+        flashButton = createArcButton(R.drawable.ic_flash_off, "Flash", false);
+        flashButton.setOnClickListener(v -> toggleFlash());
+        root.addView(flashButton);
+
+        configButton = createArcButton(R.drawable.ic_config, "Config", false);
+        configButton.setOnClickListener(v -> showConfigDialog());
+        root.addView(configButton);
+
+        applyButtonLayout();
+        setContentView(root);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private ImageButton createArcButton(int iconRes, String contentDesc, boolean primary) {
+        ImageButton btn = new ImageButton(this);
+        btn.setImageResource(iconRes);
+        btn.setContentDescription(contentDesc);
+        btn.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
+        int pad = dp(primary ? 14 : 13);
+        btn.setPadding(pad, pad, pad, pad);
+
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(primary ? 0xE62E3440 : 0xCC1A1A1A);
+        circle.setStroke(dp(primary ? 2 : 1), primary ? 0xFFFFFFFF : 0x88FFFFFF);
+        btn.setBackground(circle);
+        btn.setElevation(dp(6));
+        return btn;
+    }
+
+    private void applyButtonLayout() {
+        int arcGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.START : Gravity.END);
+        int cfgGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.END : Gravity.START);
+
+        int r = arcRadiusDp;
+        int diag = (int) Math.round(r * 0.7071);
+        int edgePad = 24;
+
+        // 0 deg: History
+        FrameLayout.LayoutParams histLp = new FrameLayout.LayoutParams(dp(56), dp(56), arcGravity);
+        setHorizontalMargin(histLp, isLeftHand, dp(r));
+        histLp.bottomMargin = dp(edgePad);
+        historyButton.setLayoutParams(histLp);
+
+        // 45 deg: Capture (primary)
+        FrameLayout.LayoutParams capLp = new FrameLayout.LayoutParams(dp(64), dp(64), arcGravity);
+        setHorizontalMargin(capLp, isLeftHand, dp(diag));
+        capLp.bottomMargin = dp(diag);
+        captureButton.setLayoutParams(capLp);
+
+        // 90 deg: Flash
+        FrameLayout.LayoutParams flashLp = new FrameLayout.LayoutParams(dp(56), dp(56), arcGravity);
+        setHorizontalMargin(flashLp, isLeftHand, dp(edgePad));
+        flashLp.bottomMargin = dp(r);
+        flashButton.setLayoutParams(flashLp);
+
+        // Opposite corner: Config
+        FrameLayout.LayoutParams cfgLp = new FrameLayout.LayoutParams(dp(48), dp(48), cfgGravity);
+        setHorizontalMargin(cfgLp, !isLeftHand, dp(edgePad));
+        cfgLp.bottomMargin = dp(edgePad);
+        configButton.setLayoutParams(cfgLp);
+    }
+
+    private void setHorizontalMargin(FrameLayout.LayoutParams lp, boolean fromStart, int px) {
+        if (fromStart) {
+            lp.leftMargin = px;
+            lp.rightMargin = 0;
+        } else {
+            lp.rightMargin = px;
+            lp.leftMargin = 0;
+        }
+    }
+
+    private void showConfigDialog() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(24), dp(16), dp(24), dp(8));
+        scroll.addView(container);
+
+        // 1. Left / Right hand switch
+        Switch handSwitch = new Switch(this);
+        handSwitch.setText("Left-handed mode");
+        handSwitch.setChecked(isLeftHand);
+        handSwitch.setPadding(0, dp(8), 0, dp(12));
+        handSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            isLeftHand = checked;
+            prefs.edit().putBoolean(KEY_LEFT_HAND, checked).apply();
+            applyButtonLayout();
+        });
+        container.addView(handSwitch);
+
+        // 2. Arc radius slider (100dp - 220dp)
+        TextView radiusLabel = new TextView(this);
+        radiusLabel.setText("Arc radius: " + arcRadiusDp + " dp");
+        radiusLabel.setPadding(0, dp(8), 0, dp(4));
+        container.addView(radiusLabel);
+
+        SeekBar radiusSeek = new SeekBar(this);
+        radiusSeek.setMax(120); // 100..220 dp
+        radiusSeek.setProgress(Math.max(0, Math.min(120, arcRadiusDp - 100)));
+        radiusSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                arcRadiusDp = 100 + progress;
+                radiusLabel.setText("Arc radius: " + arcRadiusDp + " dp");
+                prefs.edit().putInt(KEY_ARC_RADIUS, arcRadiusDp).apply();
+                applyButtonLayout();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        container.addView(radiusSeek);
+
+        // 3. Sampling mode: Point vs Small Rectangle
+        Switch sampleSwitch = new Switch(this);
+        sampleSwitch.setText("Average small rectangle (instead of single point)");
+        sampleSwitch.setChecked(useRectSample);
+        sampleSwitch.setPadding(0, dp(16), 0, dp(8));
+        container.addView(sampleSwitch);
+
+        // 3b. Rectangle size slider (half: 2..20 -> 5x5..41x41 px)
+        int dim = rectHalfSize * 2 + 1;
+        TextView rectSizeLabel = new TextView(this);
+        rectSizeLabel.setText("Rectangle size: " + dim + "x" + dim + " px");
+        rectSizeLabel.setPadding(0, dp(4), 0, dp(4));
+        rectSizeLabel.setEnabled(useRectSample);
+        container.addView(rectSizeLabel);
+
+        SeekBar rectSizeSeek = new SeekBar(this);
+        rectSizeSeek.setMax(18); // 2..20
+        rectSizeSeek.setProgress(Math.max(0, Math.min(18, rectHalfSize - 2)));
+        rectSizeSeek.setEnabled(useRectSample);
+        rectSizeSeek.setPadding(0, 0, 0, dp(16));
+        rectSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                rectHalfSize = 2 + progress;
+                int d = rectHalfSize * 2 + 1;
+                rectSizeLabel.setText("Rectangle size: " + d + "x" + d + " px");
+                prefs.edit().putInt(KEY_RECT_SIZE, rectHalfSize).apply();
+                if (reticle != null) reticle.invalidate();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        container.addView(rectSizeSeek);
+
+        sampleSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            useRectSample = checked;
+            prefs.edit().putBoolean(KEY_RECT_SAMPLE, checked).apply();
+            rectSizeLabel.setEnabled(checked);
+            rectSizeSeek.setEnabled(checked);
+            if (reticle != null) reticle.invalidate();
+        });
+
+        // 4. About button
+        Button aboutBtn = new Button(this);
+        aboutBtn.setText("About");
+        aboutBtn.setOnClickListener(v -> showAboutDialog());
+        container.addView(aboutBtn);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Config")
+                .setView(scroll)
+                .setPositiveButton("Close", null)
+                .show();
+    }
+
+    private void showAboutDialog() {
+        String version = "2.4.0";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException ignored) {}
+
+        String msg = "What color is this? v" + version + "\n\n"
+                + "Inspired by the project of:\n"
+                + "tvbarthel (github.com/tvbarthel/CameraColorPicker)\n\n"
+                + "Modern SDK rewrite & features:\n"
+                + "Mikhail Basov\n\n"
+                + "Zero-dependency Android Camera2 implementation.";
+
+        new AlertDialog.Builder(this)
+                .setTitle("About")
+                .setMessage(msg)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        isResumed = true;
+        startBackgroundThread();
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            if (!permissionRequested) {
+                permissionRequested = true;
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+            }
+            return;
+        }
+        tryOpenCamera();
+    }
+
+    @Override
+    protected void onPause() {
+        isResumed = false;
+        closeCamera();
+        stopBackgroundThread();
+        super.onPause();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_CAMERA) {
+            permissionRequested = false;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (isResumed) {
+                    tryOpenCamera();
+                }
+            } else {
+                Toast.makeText(this, "Camera permission is required", Toast.LENGTH_LONG).show();
+                finish();
+            }
+        }
+    }
+
+    private void tryOpenCamera() {
+        if (!isResumed || cameraDevice != null || isOpeningCamera) return;
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
+        if (textureView.isAvailable()) {
+            openCamera();
+        } else {
+            textureView.setSurfaceTextureListener(surfaceListener);
+        }
+    }
+
+    private final TextureView.SurfaceTextureListener surfaceListener = new TextureView.SurfaceTextureListener() {
+        @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) { tryOpenCamera(); }
+        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {}
+        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) { return true; }
+        @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
+    };
+
+    private void openCamera() {
+        if (cameraDevice != null || isOpeningCamera) return;
+        if (bgHandler == null) startBackgroundThread();
+        CameraManager manager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+        try {
+            String backCameraId = null;
+            for (String id : manager.getCameraIdList()) {
+                CameraCharacteristics chars = manager.getCameraCharacteristics(id);
+                Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    backCameraId = id;
+                    break;
+                }
+            }
+            if (backCameraId == null) return;
+
+            isOpeningCamera = true;
+            imageReader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 2);
+            imageReader.setOnImageAvailableListener(onImageAvailable, bgHandler);
+
+            manager.openCamera(backCameraId, new CameraDevice.StateCallback() {
+                @Override
+                public void onOpened(CameraDevice camera) {
+                    isOpeningCamera = false;
+                    if (!isResumed) {
+                        camera.close();
+                        return;
+                    }
+                    cameraDevice = camera;
+                    startPreview();
+                }
+                @Override
+                public void onDisconnected(CameraDevice camera) {
+                    isOpeningCamera = false;
+                    camera.close();
+                    if (cameraDevice == camera) cameraDevice = null;
+                }
+                @Override
+                public void onError(CameraDevice camera, int error) {
+                    isOpeningCamera = false;
+                    camera.close();
+                    if (cameraDevice == camera) cameraDevice = null;
+                }
+            }, bgHandler);
+        } catch (CameraAccessException | SecurityException e) {
+            isOpeningCamera = false;
+            Toast.makeText(this, "Camera error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void startPreview() {
+        try {
+            SurfaceTexture texture = textureView.getSurfaceTexture();
+            if (texture == null || cameraDevice == null || imageReader == null) return;
+            texture.setDefaultBufferSize(1280, 720);
+            Surface previewSurface = new Surface(texture);
+            Surface readerSurface = imageReader.getSurface();
+
+            previewBuilder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            previewBuilder.addTarget(previewSurface);
+            previewBuilder.addTarget(readerSurface);
+            previewBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+
+            cameraDevice.createCaptureSession(Arrays.asList(previewSurface, readerSurface),
+                    new CameraCaptureSession.StateCallback() {
+                        @Override
+                        public void onConfigured(CameraCaptureSession session) {
+                            if (cameraDevice == null) return;
+                            captureSession = session;
+                            try {
+                                captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+                            } catch (CameraAccessException ignored) {}
+                        }
+                        @Override public void onConfigureFailed(CameraCaptureSession session) {}
+                    }, bgHandler);
+        } catch (CameraAccessException ignored) {}
+    }
+
+    private final ImageReader.OnImageAvailableListener onImageAvailable = reader -> {
+        Image image = reader.acquireLatestImage();
+        if (image == null) return;
+        try {
+            long now = System.currentTimeMillis();
+            if (now - lastSampleTime < 80) return; // ~12 Hz UI update
+            lastSampleTime = now;
+
+            int color = sampleCenterYuvColor(image);
+            currentColor = color;
+            final String hex = String.format("#%06X", (0xFFFFFF & color));
+            final String rgb = String.format("RGB(%d, %d, %d)",
+                    Color.red(color), Color.green(color), Color.blue(color));
+
+            runOnUiThread(() -> {
+                colorSwatch.setBackgroundColor(color);
+                hexLabel.setText(hex + "\n" + rgb);
+            });
+        } finally {
+            image.close();
+        }
+    };
+
+    private int sampleCenterYuvColor(Image image) {
+        int w = image.getWidth();
+        int h = image.getHeight();
+        int cx = w / 2;
+        int cy = h / 2;
+
+        Image.Plane yPlane = image.getPlanes()[0];
+        Image.Plane uPlane = image.getPlanes()[1];
+        Image.Plane vPlane = image.getPlanes()[2];
+
+        ByteBuffer yBuf = yPlane.getBuffer();
+        ByteBuffer uBuf = uPlane.getBuffer();
+        ByteBuffer vBuf = vPlane.getBuffer();
+
+        int yRowStride = yPlane.getRowStride();
+        int yPixStride = yPlane.getPixelStride();
+        int uRowStride = uPlane.getRowStride();
+        int uPixStride = uPlane.getPixelStride();
+        int vRowStride = vPlane.getRowStride();
+        int vPixStride = vPlane.getPixelStride();
+
+        int half = useRectSample ? rectHalfSize : 0;
+        int rSum = 0, gSum = 0, bSum = 0, count = 0;
+
+        for (int py = cy - half; py <= cy + half; py++) {
+            for (int px = cx - half; px <= cx + half; px++) {
+                int yIdx = py * yRowStride + px * yPixStride;
+                int uIdx = (py / 2) * uRowStride + (px / 2) * uPixStride;
+                int vIdx = (py / 2) * vRowStride + (px / 2) * vPixStride;
+
+                int y = yBuf.get(yIdx) & 0xFF;
+                int u = (uBuf.get(uIdx) & 0xFF) - 128;
+                int v = (vBuf.get(vIdx) & 0xFF) - 128;
+
+                rSum += clamp((int) (y + 1.370705f * v));
+                gSum += clamp((int) (y - 0.337633f * u - 0.698001f * v));
+                bSum += clamp((int) (y + 1.732446f * u));
+                count++;
+            }
+        }
+
+        return Color.rgb(rSum / count, gSum / count, bSum / count);
+    }
+
+    private int clamp(int val) {
+        return Math.max(0, Math.min(255, val));
+    }
+
+    private void toggleFlash() {
+        if (previewBuilder == null || captureSession == null) return;
+        isFlashOn = !isFlashOn;
+        previewBuilder.set(CaptureRequest.FLASH_MODE,
+                isFlashOn ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+        try {
+            captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+            flashButton.setImageResource(isFlashOn ? R.drawable.ic_flash_on : R.drawable.ic_flash_off);
+        } catch (CameraAccessException ignored) {}
+    }
+
+    private void copyColorToClipboard(int color) {
+        String hex = String.format("#%06X", (0xFFFFFF & color));
+        String rgb = String.format("RGB(%d, %d, %d)",
+                Color.red(color), Color.green(color), Color.blue(color));
+        ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cb.setPrimaryClip(ClipData.newPlainText("Color", hex + " " + rgb));
+        Toast.makeText(this, "Copied " + hex, Toast.LENGTH_SHORT).show();
+    }
+
+    private static class ColorEntry {
+        int color;
+        String name;
+        long timestamp;
+
+        ColorEntry(int color, String name, long timestamp) {
+            this.color = color;
+            this.name = name;
+            this.timestamp = timestamp;
+        }
+    }
+
+    private String formatTimestamp(long millis) {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(millis));
+    }
+
+    private void captureCurrentColor() {
+        List<ColorEntry> history = loadHistory();
+        long now = System.currentTimeMillis();
+        history.add(0, new ColorEntry(currentColor, formatTimestamp(now), now));
+        if (history.size() > MAX_HISTORY) {
+            history = new ArrayList<>(history.subList(0, MAX_HISTORY));
+        }
+        saveHistory(history);
+        String hex = String.format("#%06X", (0xFFFFFF & currentColor));
+        Toast.makeText(this, "Captured " + hex, Toast.LENGTH_SHORT).show();
+    }
+
+    private String historyToJson(List<ColorEntry> history) {
+        JSONArray arr = new JSONArray();
+        for (ColorEntry e : history) {
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("name", e.name);
+                obj.put("hex", String.format("#%06X", (0xFFFFFF & e.color)));
+                JSONArray rgb = new JSONArray();
+                rgb.put(Color.red(e.color));
+                rgb.put(Color.green(e.color));
+                rgb.put(Color.blue(e.color));
+                obj.put("rgb", rgb);
+                obj.put("timestamp", e.timestamp);
+                arr.put(obj);
+            } catch (JSONException ignored) {}
+        }
+        try {
+            return arr.toString(2);
+        } catch (JSONException e) {
+            return arr.toString();
+        }
+    }
+
+    private List<ColorEntry> parseHistoryJson(String json) throws JSONException {
+        JSONArray arr = new JSONArray(json);
+        List<ColorEntry> result = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject obj = arr.getJSONObject(i);
+            int color;
+            if (obj.has("hex")) {
+                color = Color.parseColor(obj.getString("hex"));
+            } else if (obj.has("color")) {
+                color = obj.getInt("color");
+            } else {
+                continue;
+            }
+            long ts = obj.optLong("timestamp", System.currentTimeMillis());
+            String name = obj.optString("name", "").trim();
+            if (name.isEmpty()) name = formatTimestamp(ts);
+            result.add(new ColorEntry(color, name, ts));
+        }
+        return result;
+    }
+
+    private List<ColorEntry> loadHistory() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String raw = prefs.getString(KEY_HISTORY, "");
+        List<ColorEntry> result = new ArrayList<>();
+        if (raw == null || raw.trim().isEmpty()) return result;
+
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("[")) {
+            try {
+                return parseHistoryJson(trimmed);
+            } catch (Exception ignored) {
+                return result;
+            }
+        }
+
+        // Migrate legacy comma-separated int list
+        long now = System.currentTimeMillis();
+        for (String part : trimmed.split(",")) {
+            try {
+                int c = Integer.parseInt(part.trim());
+                result.add(new ColorEntry(c, formatTimestamp(now), now));
+            } catch (NumberFormatException ignored) {}
+        }
+        return result;
+    }
+
+    private void saveHistory(List<ColorEntry> history) {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putString(KEY_HISTORY, historyToJson(history))
+                .apply();
+    }
+
+    private void exportHistoryToClipboard(List<ColorEntry> history) {
+        if (history.isEmpty()) {
+            Toast.makeText(this, "History is empty", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String json = historyToJson(history);
+        ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cb.setPrimaryClip(ClipData.newPlainText("ColorHistoryJSON", json));
+        Toast.makeText(this, "Exported " + history.size() + " colors to clipboard", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean importHistoryFromClipboard(List<ColorEntry> target) {
+        ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cb == null || !cb.hasPrimaryClip() || cb.getPrimaryClip().getItemCount() == 0) {
+            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        CharSequence text = cb.getPrimaryClip().getItemAt(0).coerceToText(this);
+        if (text == null) {
+            Toast.makeText(this, "Clipboard has no text", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        try {
+            List<ColorEntry> imported = parseHistoryJson(text.toString().trim());
+            if (imported.isEmpty()) {
+                Toast.makeText(this, "No valid colors found in JSON", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            if (imported.size() > MAX_HISTORY) {
+                imported = new ArrayList<>(imported.subList(0, MAX_HISTORY));
+            }
+            target.clear();
+            target.addAll(imported);
+            saveHistory(target);
+            Toast.makeText(this, "Imported " + target.size() + " colors", Toast.LENGTH_SHORT).show();
+            return true;
+        } catch (Exception e) {
+            Toast.makeText(this, "Invalid JSON in clipboard", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private void showHistoryDialog() {
+        List<ColorEntry> history = loadHistory();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        // Top action bar: Export JSON / Import JSON
+        LinearLayout actionBar = new LinearLayout(this);
+        actionBar.setOrientation(LinearLayout.HORIZONTAL);
+        actionBar.setPadding(dp(12), dp(8), dp(12), dp(4));
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        Button exportBtn = new Button(this);
+        exportBtn.setText("Export JSON");
+        actionBar.addView(exportBtn, btnLp);
+
+        Button importBtn = new Button(this);
+        importBtn.setText("Import JSON");
+        actionBar.addView(importBtn, btnLp);
+        root.addView(actionBar);
+
+        ListView listView = new ListView(this);
+        ArrayAdapter<ColorEntry> adapter = new ArrayAdapter<ColorEntry>(this, 0, history) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(16), dp(10), dp(16), dp(10));
+
+                ColorEntry entry = getItem(position);
+
+                View swatch = new View(getContext());
+                swatch.setBackgroundColor(entry.color);
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+                sLp.setMarginEnd(dp(12));
+                row.addView(swatch, sLp);
+
+                LinearLayout textCol = new LinearLayout(getContext());
+                textCol.setOrientation(LinearLayout.VERTICAL);
+
+                TextView nameTv = new TextView(getContext());
+                nameTv.setText(entry.name);
+                nameTv.setTypeface(Typeface.DEFAULT_BOLD);
+                nameTv.setTextSize(15f);
+                textCol.addView(nameTv);
+
+                TextView metaTv = new TextView(getContext());
+                String hex = String.format("#%06X", (0xFFFFFF & entry.color));
+                String rgb = String.format("RGB(%d, %d, %d)",
+                        Color.red(entry.color), Color.green(entry.color), Color.blue(entry.color));
+                metaTv.setText(hex + "  " + rgb + "\n" + formatTimestamp(entry.timestamp));
+                metaTv.setTypeface(Typeface.MONOSPACE);
+                metaTv.setTextSize(12f);
+                textCol.addView(metaTv);
+
+                row.addView(textCol);
+                return row;
+            }
+        };
+        listView.setAdapter(adapter);
+        root.addView(listView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Captured Colors (" + history.size() + ")")
+                .setView(root)
+                .setNegativeButton("Close", null)
+                .setNeutralButton("Clear", (d, w) -> {
+                    saveHistory(new ArrayList<>());
+                    Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show();
+                })
+                .create();
+
+        exportBtn.setOnClickListener(v -> exportHistoryToClipboard(history));
+        importBtn.setOnClickListener(v -> {
+            if (importHistoryFromClipboard(history)) {
+                adapter.notifyDataSetChanged();
+                dialog.setTitle("Captured Colors (" + history.size() + ")");
+            }
+        });
+
+        listView.setOnItemClickListener((parent, view, position, id) -> {
+            copyColorToClipboard(history.get(position).color);
+            dialog.dismiss();
+        });
+
+        listView.setOnItemLongClickListener((parent, view, position, id) -> {
+            ColorEntry entry = history.get(position);
+            String hex = String.format("#%06X", (0xFFFFFF & entry.color));
+            String[] actions = {"Edit (HSL / RGB)", "Rename", "Delete"};
+            new AlertDialog.Builder(this)
+                    .setTitle(entry.name + " (" + hex + ")")
+                    .setItems(actions, (d, which) -> {
+                        if (which == 0) {
+                            showColorEditorDialog(history, position, adapter, dialog);
+                        } else if (which == 1) {
+                            EditText input = new EditText(this);
+                            input.setText(entry.name);
+                            input.setSelection(entry.name.length());
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Rename Color")
+                                    .setView(input)
+                                    .setPositiveButton("Save", (d2, w2) -> {
+                                        String newName = input.getText().toString().trim();
+                                        long now = System.currentTimeMillis();
+                                        entry.name = newName.isEmpty() ? formatTimestamp(now) : newName;
+                                        entry.timestamp = now;
+                                        saveHistory(history);
+                                        adapter.notifyDataSetChanged();
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
+                        } else if (which == 2) {
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Delete Color")
+                                    .setMessage("Remove \"" + entry.name + "\" (" + hex + ") from history?")
+                                    .setPositiveButton("Delete", (d2, w2) -> {
+                                        history.remove(position);
+                                        saveHistory(history);
+                                        adapter.notifyDataSetChanged();
+                                        Toast.makeText(this, "Deleted " + hex, Toast.LENGTH_SHORT).show();
+                                        dialog.setTitle("Captured Colors (" + history.size() + ")");
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
+                        }
+                    })
+                    .show();
+            return true;
+        });
+
+        dialog.show();
+    }
+
+    private void rgbToHsl(int r, int g, int b, float[] outHsl) {
+        float rf = r / 255f;
+        float gf = g / 255f;
+        float bf = b / 255f;
+        float max = Math.max(rf, Math.max(gf, bf));
+        float min = Math.min(rf, Math.min(gf, bf));
+        float d = max - min;
+        float h = 0f;
+        float s = 0f;
+        float l = (max + min) / 2f;
+
+        if (d != 0f) {
+            s = d / (1f - Math.abs(2f * l - 1f));
+            if (max == rf) {
+                h = 60f * (((gf - bf) / d) % 6f);
+            } else if (max == gf) {
+                h = 60f * (((bf - rf) / d) + 2f);
+            } else {
+                h = 60f * (((rf - gf) / d) + 4f);
+            }
+            if (h < 0f) h += 360f;
+        }
+        outHsl[0] = h;
+        outHsl[1] = Math.max(0f, Math.min(100f, s * 100f));
+        outHsl[2] = Math.max(0f, Math.min(100f, l * 100f));
+    }
+
+    private int hslToRgb(float h, float sPct, float lPct) {
+        float s = sPct / 100f;
+        float l = lPct / 100f;
+        float c = (1f - Math.abs(2f * l - 1f)) * s;
+        float x = c * (1f - Math.abs(((h / 60f) % 2f) - 1f));
+        float m = l - c / 2f;
+        float rf, gf, bf;
+
+        if (h < 60f) {
+            rf = c; gf = x; bf = 0f;
+        } else if (h < 120f) {
+            rf = x; gf = c; bf = 0f;
+        } else if (h < 180f) {
+            rf = 0f; gf = c; bf = x;
+        } else if (h < 240f) {
+            rf = 0f; gf = x; bf = c;
+        } else if (h < 300f) {
+            rf = x; gf = 0f; bf = c;
+        } else {
+            rf = c; gf = 0f; bf = x;
+        }
+
+        return Color.rgb(
+                clamp(Math.round((rf + m) * 255f)),
+                clamp(Math.round((gf + m) * 255f)),
+                clamp(Math.round((bf + m) * 255f)));
+    }
+
+    private void showColorEditorDialog(List<ColorEntry> history, int position,
+                                       ArrayAdapter<ColorEntry> adapter, AlertDialog historyDialog) {
+        ColorEntry entry = history.get(position);
+        final int[] editedColor = {entry.color};
+        final boolean[] syncing = {false};
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(20), dp(14), dp(20), dp(8));
+        scroll.addView(container);
+
+        // Preview swatch + live HEX/RGB/HSL readout
+        LinearLayout previewRow = new LinearLayout(this);
+        previewRow.setOrientation(LinearLayout.HORIZONTAL);
+        previewRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        View previewSwatch = new View(this);
+        previewSwatch.setBackgroundColor(editedColor[0]);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(56), dp(56));
+        swLp.setMarginEnd(dp(14));
+        previewRow.addView(previewSwatch, swLp);
+
+        TextView previewText = new TextView(this);
+        previewText.setTypeface(Typeface.MONOSPACE);
+        previewText.setTextSize(13f);
+        previewRow.addView(previewText);
+        container.addView(previewRow);
+
+        // Editable name input
+        TextView nameLabel = new TextView(this);
+        nameLabel.setText("Name:");
+        nameLabel.setPadding(0, dp(12), 0, dp(2));
+        container.addView(nameLabel);
+
+        EditText nameInput = new EditText(this);
+        nameInput.setText(entry.name);
+        nameInput.setSelection(entry.name.length());
+        nameInput.setSingleLine(true);
+        container.addView(nameInput);
+
+        // RGB Sliders
+        TextView rLbl = new TextView(this);
+        SeekBar rSeek = new SeekBar(this); rSeek.setMax(255);
+        TextView gLbl = new TextView(this);
+        SeekBar gSeek = new SeekBar(this); gSeek.setMax(255);
+        TextView bLbl = new TextView(this);
+        SeekBar bSeek = new SeekBar(this); bSeek.setMax(255);
+
+        // HSL Sliders
+        TextView hLbl = new TextView(this);
+        SeekBar hSeek = new SeekBar(this); hSeek.setMax(360);
+        TextView sLbl = new TextView(this);
+        SeekBar sSeek = new SeekBar(this); sSeek.setMax(100);
+        TextView lLbl = new TextView(this);
+        SeekBar lSeek = new SeekBar(this); lSeek.setMax(100);
+
+        TextView rgbHeader = new TextView(this);
+        rgbHeader.setText("RGB");
+        rgbHeader.setTypeface(Typeface.DEFAULT_BOLD);
+        rgbHeader.setPadding(0, dp(12), 0, dp(4));
+        container.addView(rgbHeader);
+        container.addView(rLbl); container.addView(rSeek);
+        container.addView(gLbl); container.addView(gSeek);
+        container.addView(bLbl); container.addView(bSeek);
+
+        TextView hslHeader = new TextView(this);
+        hslHeader.setText("HSL");
+        hslHeader.setTypeface(Typeface.DEFAULT_BOLD);
+        hslHeader.setPadding(0, dp(12), 0, dp(4));
+        container.addView(hslHeader);
+        container.addView(hLbl); container.addView(hSeek);
+        container.addView(sLbl); container.addView(sSeek);
+        container.addView(lLbl); container.addView(lSeek);
+
+        Runnable updateReadout = () -> {
+            int c = editedColor[0];
+            int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
+            float[] hsl = new float[3];
+            rgbToHsl(r, g, b, hsl);
+            int hi = Math.round(hsl[0]), si = Math.round(hsl[1]), li = Math.round(hsl[2]);
+
+            previewSwatch.setBackgroundColor(c);
+            String hex = String.format("#%06X", (0xFFFFFF & c));
+            previewText.setText(hex + "\nRGB(" + r + ", " + g + ", " + b + ")\nHSL(" + hi + "°, " + si + "%, " + li + "%)");
+
+            rLbl.setText("R: " + r);
+            gLbl.setText("G: " + g);
+            bLbl.setText("B: " + b);
+            hLbl.setText("H: " + hi + "°");
+            sLbl.setText("S: " + si + "%");
+            lLbl.setText("L: " + li + "%");
+        };
+
+        // Initialize slider positions
+        int initR = Color.red(editedColor[0]);
+        int initG = Color.green(editedColor[0]);
+        int initB = Color.blue(editedColor[0]);
+        float[] initHsl = new float[3];
+        rgbToHsl(initR, initG, initB, initHsl);
+        syncing[0] = true;
+        rSeek.setProgress(initR);
+        gSeek.setProgress(initG);
+        bSeek.setProgress(initB);
+        hSeek.setProgress(Math.round(initHsl[0]));
+        sSeek.setProgress(Math.round(initHsl[1]));
+        lSeek.setProgress(Math.round(initHsl[2]));
+        syncing[0] = false;
+        updateReadout.run();
+
+        SeekBar.OnSeekBarChangeListener rgbListener = new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (syncing[0] || !fromUser) return;
+                syncing[0] = true;
+                int r = rSeek.getProgress();
+                int g = gSeek.getProgress();
+                int b = bSeek.getProgress();
+                editedColor[0] = Color.rgb(r, g, b);
+                float[] hsl = new float[3];
+                rgbToHsl(r, g, b, hsl);
+                hSeek.setProgress(Math.round(hsl[0]));
+                sSeek.setProgress(Math.round(hsl[1]));
+                lSeek.setProgress(Math.round(hsl[2]));
+                updateReadout.run();
+                syncing[0] = false;
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        };
+        rSeek.setOnSeekBarChangeListener(rgbListener);
+        gSeek.setOnSeekBarChangeListener(rgbListener);
+        bSeek.setOnSeekBarChangeListener(rgbListener);
+
+        SeekBar.OnSeekBarChangeListener hslListener = new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (syncing[0] || !fromUser) return;
+                syncing[0] = true;
+                int c = hslToRgb(hSeek.getProgress(), sSeek.getProgress(), lSeek.getProgress());
+                editedColor[0] = c;
+                rSeek.setProgress(Color.red(c));
+                gSeek.setProgress(Color.green(c));
+                bSeek.setProgress(Color.blue(c));
+                updateReadout.run();
+                syncing[0] = false;
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        };
+        hSeek.setOnSeekBarChangeListener(hslListener);
+        sSeek.setOnSeekBarChangeListener(hslListener);
+        lSeek.setOnSeekBarChangeListener(hslListener);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Edit Color")
+                .setView(scroll)
+                .setPositiveButton("Save", (d, w) -> {
+                    long now = System.currentTimeMillis();
+                    String newName = nameInput.getText().toString().trim();
+                    entry.color = editedColor[0];
+                    entry.name = newName.isEmpty() ? formatTimestamp(now) : newName;
+                    entry.timestamp = now;
+                    saveHistory(history);
+                    adapter.notifyDataSetChanged();
+                    Toast.makeText(this, "Updated " + entry.name, Toast.LENGTH_SHORT).show();
+                })
+                .setNeutralButton("Save as New", (d, w) -> {
+                    long now = System.currentTimeMillis();
+                    String newName = nameInput.getText().toString().trim();
+                    if (newName.isEmpty() || newName.equals(entry.name)) {
+                        newName = formatTimestamp(now);
+                    }
+                    history.add(0, new ColorEntry(editedColor[0], newName, now));
+                    if (history.size() > MAX_HISTORY) {
+                        history.subList(MAX_HISTORY, history.size()).clear();
+                    }
+                    saveHistory(history);
+                    adapter.notifyDataSetChanged();
+                    historyDialog.setTitle("Captured Colors (" + history.size() + ")");
+                    Toast.makeText(this, "Saved new: " + newName, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void closeCamera() {
+        isOpeningCamera = false;
+        if (captureSession != null) { captureSession.close(); captureSession = null; }
+        if (cameraDevice != null) { cameraDevice.close(); cameraDevice = null; }
+        if (imageReader != null) { imageReader.close(); imageReader = null; }
+    }
+
+    private void startBackgroundThread() {
+        if (bgThread != null) return;
+        bgThread = new HandlerThread("CameraBg");
+        bgThread.start();
+        bgHandler = new Handler(bgThread.getLooper());
+    }
+
+    private void stopBackgroundThread() {
+        if (bgThread != null) {
+            bgThread.quitSafely();
+            try { bgThread.join(); } catch (InterruptedException ignored) {}
+            bgThread = null;
+            bgHandler = null;
+        }
+    }
+}
