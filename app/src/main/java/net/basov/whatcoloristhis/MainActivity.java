@@ -367,7 +367,7 @@ public class MainActivity extends Activity {
     }
 
     private void showAboutDialog() {
-        String version = "2.4.0";
+        String version = "2.10.0";
         try {
             version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (PackageManager.NameNotFoundException ignored) {}
@@ -949,6 +949,23 @@ public class MainActivity extends Activity {
                 clamp(Math.round((bf + m) * 255f)));
     }
 
+    private Button addHslPresetRow(LinearLayout container, TextView label, SeekBar seek,
+                                   String buttonText, String description) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(label, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button preset = new Button(this);
+        preset.setText(buttonText);
+        preset.setContentDescription(description);
+        row.addView(preset, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        container.addView(row);
+        container.addView(seek);
+        return preset;
+    }
+
     private void showColorEditorDialog(List<ColorEntry> history, int position,
                                        ArrayAdapter<ColorEntry> adapter, AlertDialog historyDialog) {
         ColorEntry entry = history.get(position);
@@ -1020,16 +1037,15 @@ public class MainActivity extends Activity {
         hslHeader.setTypeface(Typeface.DEFAULT_BOLD);
         hslHeader.setPadding(0, dp(12), 0, dp(4));
         container.addView(hslHeader);
-        container.addView(hLbl); container.addView(hSeek);
-        container.addView(sLbl); container.addView(sSeek);
-        container.addView(lLbl); container.addView(lSeek);
+        Button hPreset = addHslPresetRow(container, hLbl, hSeek, "Set hue", "Set hue preset");
+        Button sPreset = addHslPresetRow(container, sLbl, sSeek, "50%", "Set saturation to 50 percent");
+        Button lPreset = addHslPresetRow(container, lLbl, lSeek, "50%", "Set lightness to 50 percent");
 
         Runnable updateReadout = () -> {
             int c = editedColor[0];
             int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
-            float[] hsl = new float[3];
-            rgbToHsl(r, g, b, hsl);
-            int hi = Math.round(hsl[0]), si = Math.round(hsl[1]), li = Math.round(hsl[2]);
+            // Show the selected HSL values without rounding them through RGB.
+            int hi = hSeek.getProgress(), si = sSeek.getProgress(), li = lSeek.getProgress();
 
             previewSwatch.setBackgroundColor(c);
             String hex = String.format("#%06X", (0xFFFFFF & c));
@@ -1083,18 +1099,22 @@ public class MainActivity extends Activity {
         gSeek.setOnSeekBarChangeListener(rgbListener);
         bSeek.setOnSeekBarChangeListener(rgbListener);
 
+        Runnable updateFromHsl = () -> {
+            syncing[0] = true;
+            int c = hslToRgb(hSeek.getProgress(), sSeek.getProgress(), lSeek.getProgress());
+            editedColor[0] = c;
+            rSeek.setProgress(Color.red(c));
+            gSeek.setProgress(Color.green(c));
+            bSeek.setProgress(Color.blue(c));
+            updateReadout.run();
+            syncing[0] = false;
+        };
+
         SeekBar.OnSeekBarChangeListener hslListener = new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (syncing[0] || !fromUser) return;
-                syncing[0] = true;
-                int c = hslToRgb(hSeek.getProgress(), sSeek.getProgress(), lSeek.getProgress());
-                editedColor[0] = c;
-                rSeek.setProgress(Color.red(c));
-                gSeek.setProgress(Color.green(c));
-                bSeek.setProgress(Color.blue(c));
-                updateReadout.run();
-                syncing[0] = false;
+                updateFromHsl.run();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
@@ -1102,6 +1122,29 @@ public class MainActivity extends Activity {
         hSeek.setOnSeekBarChangeListener(hslListener);
         sSeek.setOnSeekBarChangeListener(hslListener);
         lSeek.setOnSeekBarChangeListener(hslListener);
+
+        hPreset.setOnClickListener(v -> {
+            String[] hues = new String[12];
+            for (int i = 0; i < hues.length; i++) {
+                hues[i] = (i * 30) + "°";
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Set hue")
+                    .setItems(hues, (d, which) -> {
+                        hSeek.setProgress(which * 30);
+                        updateFromHsl.run();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+        sPreset.setOnClickListener(v -> {
+            sSeek.setProgress(50);
+            updateFromHsl.run();
+        });
+        lPreset.setOnClickListener(v -> {
+            lSeek.setProgress(50);
+            updateFromHsl.run();
+        });
 
         new AlertDialog.Builder(this)
                 .setTitle("Edit Color")
