@@ -376,12 +376,7 @@ public class MainActivity extends Activity {
     }
 
     private void showAboutDialog() {
-        String version = "2.10.0";
-        try {
-            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException ignored) {}
-
-        String msg = "What color is this? v" + version + "\n\n"
+        String msg = "What color is this? v" + BuildConfig.VERSION_NAME + "\n\n"
                 + "Inspired by the project of:\n"
                 + "tvbarthel (github.com/tvbarthel/CameraColorPicker)\n\n"
                 + "Modern SDK rewrite & features:\n"
