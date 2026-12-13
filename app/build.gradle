@@ -39,7 +39,3 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-
-dependencies {
-    // Intentionally empty: zero external dependencies (no androidx / appcompat)
-}

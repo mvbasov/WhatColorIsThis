@@ -1,48 +1,23 @@
-# built application files
+# Android and Gradle
+.gradle/
+build/
 *.apk
-*.ap_
-
-# files for the dex VM
 *.dex
-
-# Java class files
 *.class
 
-# generated files
-bin/
-gen/
-build/
-
-# Local configuration file (sdk path, etc)
+# Local configuration and signing
 local.properties
+.env
+*.jks
+release.keystore
 
-# Eclipse project files
-.classpath
-.project
-
-# Intellij project files
+# IDE and operating system
+.idea/
 *.iml
 *.ipr
 *.iws
-.idea/
-
-# Windows file system files
-*.db
-
-# Data files
-*.json
-
-#gradle
-.gradle
-
-#keystore
-*.jks
-
-/local.properties
-/.idea/workspace.xml
-/.idea/libraries
 .DS_Store
-.idea
-.env
-release.keystore
 
+# Local data
+*.db
+*.json
