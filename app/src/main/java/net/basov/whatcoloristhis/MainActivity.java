@@ -26,6 +26,7 @@ import android.media.ImageReader;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
@@ -560,7 +561,7 @@ public class MainActivity extends Activity {
         Image image = reader.acquireLatestImage();
         if (image == null) return;
         try {
-            long now = System.currentTimeMillis();
+            long now = SystemClock.elapsedRealtime();
             if (now - lastSampleTime < SAMPLE_INTERVAL_MS) return;
             lastSampleTime = now;
 
