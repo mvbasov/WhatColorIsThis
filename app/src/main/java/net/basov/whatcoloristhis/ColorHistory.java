@@ -1,0 +1,122 @@
+package net.basov.whatcoloristhis;
+
+import android.content.SharedPreferences;
+import android.graphics.Color;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+final class ColorHistory {
+    static final int LIMIT = 50;
+    private static final String KEY_HISTORY = "color_history";
+
+    private final SharedPreferences prefs;
+
+    ColorHistory(SharedPreferences prefs) {
+        this.prefs = prefs;
+    }
+
+    static final class ColorEntry {
+        int color;
+        String name;
+        long timestamp;
+
+        ColorEntry(int color, String name, long timestamp) {
+            this.color = color;
+            this.name = name;
+            this.timestamp = timestamp;
+        }
+    }
+
+    static String formatTimestamp(long millis) {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(millis));
+    }
+
+    Object storedValue() {
+        return prefs.getAll().get(KEY_HISTORY);
+    }
+
+    static List<ColorEntry> parseStored(Object stored) throws JSONException {
+        if (stored == null) return new ArrayList<>();
+        if (!(stored instanceof String)) throw new JSONException("Invalid history type");
+        String raw = ((String) stored).trim();
+        if (raw.startsWith("[")) return fromJson(raw);
+
+        // Read history saved in the legacy comma-separated format.
+        List<ColorEntry> result = new ArrayList<>();
+        if (raw.isEmpty()) return result;
+        long now = System.currentTimeMillis();
+        for (String part : raw.split(",", -1)) {
+            int color = Integer.parseInt(part.trim());
+            result.add(new ColorEntry(color, formatTimestamp(now), now));
+        }
+        return result;
+    }
+
+    void save(List<ColorEntry> history) {
+        prefs.edit().putString(KEY_HISTORY, toJson(history)).apply();
+    }
+
+    void reset() {
+        prefs.edit().remove(KEY_HISTORY).apply();
+    }
+
+    static void prepend(List<ColorEntry> history, ColorEntry entry) {
+        history.add(0, entry);
+        if (history.size() > LIMIT) history.subList(LIMIT, history.size()).clear();
+    }
+
+    static String toJson(List<ColorEntry> history) {
+        JSONArray arr = new JSONArray();
+        for (ColorEntry e : history) {
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("name", e.name);
+                obj.put("hex", String.format("#%06X", (0xFFFFFF & e.color)));
+                JSONArray rgb = new JSONArray();
+                rgb.put(Color.red(e.color));
+                rgb.put(Color.green(e.color));
+                rgb.put(Color.blue(e.color));
+                obj.put("rgb", rgb);
+                obj.put("timestamp", e.timestamp);
+                arr.put(obj);
+            } catch (JSONException ignored) {}
+        }
+        try {
+            return arr.toString(2);
+        } catch (JSONException e) {
+            return arr.toString();
+        }
+    }
+
+    static List<ColorEntry> fromJson(String json) throws JSONException {
+        JSONTokener input = new JSONTokener(json);
+        JSONArray arr = new JSONArray(input);
+        if (input.nextClean() != 0) throw new JSONException("Unexpected data after history");
+        List<ColorEntry> result = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject obj = arr.getJSONObject(i);
+            int color;
+            if (obj.has("hex")) {
+                color = Color.parseColor(obj.getString("hex"));
+            } else if (obj.has("color")) {
+                color = Integer.parseInt(obj.get("color").toString());
+            } else {
+                throw new JSONException("Missing color at index " + i);
+            }
+            long ts = obj.optLong("timestamp", System.currentTimeMillis());
+            String name = obj.optString("name", "").trim();
+            if (name.isEmpty()) name = formatTimestamp(ts);
+            result.add(new ColorEntry(color, name, ts));
+        }
+        return result;
+    }
+}

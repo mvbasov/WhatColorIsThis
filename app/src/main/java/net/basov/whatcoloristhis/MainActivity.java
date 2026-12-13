@@ -45,29 +45,23 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
+import net.basov.whatcoloristhis.ColorHistory.ColorEntry;
+
 import org.json.JSONException;
-import org.json.JSONObject;
-import org.json.JSONTokener;
 
 import java.nio.ByteBuffer;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 
 public class MainActivity extends Activity {
 
     private static final int REQ_CAMERA = 100;
     private static final String PREFS_NAME = "color_picker_prefs";
-    private static final String KEY_HISTORY = "color_history";
     private static final String KEY_LEFT_HAND = "cfg_left_hand";
     private static final String KEY_ARC_RADIUS = "cfg_arc_radius";
     private static final String KEY_RECT_SAMPLE = "cfg_rect_sample";
     private static final String KEY_RECT_SIZE = "cfg_rect_size";
-    private static final int MAX_HISTORY = 50;
 
     private static final int MIN_ARC_RADIUS_DP = 100;
     private static final int MAX_ARC_RADIUS_DP = 220;
@@ -88,6 +82,7 @@ public class MainActivity extends Activity {
     private static final int HUE_STEP_DEGREES = 30;
     private static final int HSL_PRESET_PERCENT = 50;
 
+    private ColorHistory historyStore;
     private TextureView textureView;
     private View reticle;
     private LinearLayout infoPill;
@@ -120,6 +115,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        historyStore = new ColorHistory(getSharedPreferences(PREFS_NAME, MODE_PRIVATE));
         loadConfig();
         buildUi();
     }
@@ -650,109 +646,30 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Copied " + hex, Toast.LENGTH_SHORT).show();
     }
 
-    private static class ColorEntry {
-        int color;
-        String name;
-        long timestamp;
-
-        ColorEntry(int color, String name, long timestamp) {
-            this.color = color;
-            this.name = name;
-            this.timestamp = timestamp;
-        }
-    }
-
-    private String formatTimestamp(long millis) {
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(millis));
-    }
-
     private void captureCurrentColor() {
         if (displayedColor == null) return;
         final int color = displayedColor;
         List<ColorEntry> history = loadHistory();
         if (history == null) return;
         long now = System.currentTimeMillis();
-        history.add(0, new ColorEntry(color, formatTimestamp(now), now));
-        if (history.size() > MAX_HISTORY) {
-            history = new ArrayList<>(history.subList(0, MAX_HISTORY));
-        }
-        saveHistory(history);
+        ColorHistory.prepend(history, new ColorEntry(color, ColorHistory.formatTimestamp(now), now));
+        historyStore.save(history);
         String hex = String.format("#%06X", (0xFFFFFF & color));
         Toast.makeText(this, "Captured " + hex, Toast.LENGTH_SHORT).show();
     }
 
-    private String historyToJson(List<ColorEntry> history) {
-        JSONArray arr = new JSONArray();
-        for (ColorEntry e : history) {
-            try {
-                JSONObject obj = new JSONObject();
-                obj.put("name", e.name);
-                obj.put("hex", String.format("#%06X", (0xFFFFFF & e.color)));
-                JSONArray rgb = new JSONArray();
-                rgb.put(Color.red(e.color));
-                rgb.put(Color.green(e.color));
-                rgb.put(Color.blue(e.color));
-                obj.put("rgb", rgb);
-                obj.put("timestamp", e.timestamp);
-                arr.put(obj);
-            } catch (JSONException ignored) {}
-        }
-        try {
-            return arr.toString(2);
-        } catch (JSONException e) {
-            return arr.toString();
-        }
-    }
-
-    private List<ColorEntry> parseHistoryJson(String json) throws JSONException {
-        JSONTokener input = new JSONTokener(json);
-        JSONArray arr = new JSONArray(input);
-        if (input.nextClean() != 0) throw new JSONException("Unexpected data after history");
-        List<ColorEntry> result = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject obj = arr.getJSONObject(i);
-            int color;
-            if (obj.has("hex")) {
-                color = Color.parseColor(obj.getString("hex"));
-            } else if (obj.has("color")) {
-                color = Integer.parseInt(obj.get("color").toString());
-            } else {
-                throw new JSONException("Missing color at index " + i);
-            }
-            long ts = obj.optLong("timestamp", System.currentTimeMillis());
-            String name = obj.optString("name", "").trim();
-            if (name.isEmpty()) name = formatTimestamp(ts);
-            result.add(new ColorEntry(color, name, ts));
-        }
-        return result;
-    }
-
     // An empty list is writable. A failed read must stop the caller before any save.
     private List<ColorEntry> loadHistory() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        Object stored = prefs.getAll().get(KEY_HISTORY);
-        if (stored == null) return new ArrayList<>();
+        Object stored = historyStore.storedValue();
         try {
-            if (!(stored instanceof String)) throw new JSONException("Invalid history type");
-            String raw = ((String) stored).trim();
-            if (raw.startsWith("[")) return parseHistoryJson(raw);
-
-            // Read history saved in the legacy comma-separated format.
-            List<ColorEntry> result = new ArrayList<>();
-            if (raw.isEmpty()) return result;
-            long now = System.currentTimeMillis();
-            for (String part : raw.split(",", -1)) {
-                int color = Integer.parseInt(part.trim());
-                result.add(new ColorEntry(color, formatTimestamp(now), now));
-            }
-            return result;
+            return ColorHistory.parseStored(stored);
         } catch (JSONException | IllegalArgumentException e) {
-            showHistoryReadError(prefs, stored.toString());
+            showHistoryReadError(String.valueOf(stored));
             return null;
         }
     }
 
-    private void showHistoryReadError(SharedPreferences prefs, String raw) {
+    private void showHistoryReadError(String raw) {
         new AlertDialog.Builder(this)
                 .setTitle("Cannot read color history")
                 .setMessage("Your saved data is unchanged. Copy it and paste it into a file "
@@ -767,16 +684,9 @@ public class MainActivity extends Activity {
                         .setMessage("This permanently deletes all saved colors.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Reset", (confirm, action) ->
-                                prefs.edit().remove(KEY_HISTORY).apply())
+                                historyStore.reset())
                         .show())
                 .show();
-    }
-
-    private void saveHistory(List<ColorEntry> history) {
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .edit()
-                .putString(KEY_HISTORY, historyToJson(history))
-                .apply();
     }
 
     private void exportHistoryToClipboard(List<ColorEntry> history) {
@@ -784,7 +694,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "History is empty", Toast.LENGTH_SHORT).show();
             return;
         }
-        String json = historyToJson(history);
+        String json = ColorHistory.toJson(history);
         ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         cb.setPrimaryClip(ClipData.newPlainText("ColorHistoryJSON", json));
         Toast.makeText(this, "Exported " + history.size() + " colors to clipboard", Toast.LENGTH_SHORT).show();
@@ -805,7 +715,7 @@ public class MainActivity extends Activity {
 
         List<ColorEntry> imported;
         try {
-            imported = parseHistoryJson(text.toString().trim());
+            imported = ColorHistory.fromJson(text.toString().trim());
         } catch (JSONException | IllegalArgumentException e) {
             Toast.makeText(this, "Invalid color history in clipboard", Toast.LENGTH_SHORT).show();
             return;
@@ -815,9 +725,9 @@ public class MainActivity extends Activity {
             return;
         }
 
-        int replaceCount = Math.min(MAX_HISTORY, imported.size());
-        int mergeCount = Math.min(Math.max(0, MAX_HISTORY - history.size()), imported.size());
-        String message = "Clipboard entries: " + imported.size() + "\nHistory limit: " + MAX_HISTORY;
+        int replaceCount = Math.min(ColorHistory.LIMIT, imported.size());
+        int mergeCount = Math.min(Math.max(0, ColorHistory.LIMIT - history.size()), imported.size());
+        String message = "Clipboard entries: " + imported.size() + "\nHistory limit: " + ColorHistory.LIMIT;
         AlertDialog.Builder prompt = new AlertDialog.Builder(this)
                 .setTitle("Import colors?")
                 .setNegativeButton("Cancel", null);
@@ -846,7 +756,7 @@ public class MainActivity extends Activity {
                              boolean replace, Runnable onImported) {
         if (replace) history.clear();
         history.addAll(0, imported.subList(0, count));
-        saveHistory(history);
+        historyStore.save(history);
         onImported.run();
         Toast.makeText(this, "Colors imported: " + count, Toast.LENGTH_SHORT).show();
     }
@@ -903,7 +813,7 @@ public class MainActivity extends Activity {
                 String hex = String.format("#%06X", (0xFFFFFF & entry.color));
                 String rgb = String.format("RGB(%d, %d, %d)",
                         Color.red(entry.color), Color.green(entry.color), Color.blue(entry.color));
-                metaTv.setText(hex + "  " + rgb + "\n" + formatTimestamp(entry.timestamp));
+                metaTv.setText(hex + "  " + rgb + "\n" + ColorHistory.formatTimestamp(entry.timestamp));
                 metaTv.setTypeface(Typeface.MONOSPACE);
                 metaTv.setTextSize(12f);
                 textCol.addView(metaTv);
@@ -922,7 +832,7 @@ public class MainActivity extends Activity {
                 .setView(root)
                 .setNegativeButton("Close", null)
                 .setNeutralButton("Clear", (d, w) -> {
-                    saveHistory(new ArrayList<>());
+                    historyStore.save(new ArrayList<>());
                     Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show();
                 })
                 .create();
@@ -957,9 +867,9 @@ public class MainActivity extends Activity {
                                     .setPositiveButton("Save", (d2, w2) -> {
                                         String newName = input.getText().toString().trim();
                                         long now = System.currentTimeMillis();
-                                        entry.name = newName.isEmpty() ? formatTimestamp(now) : newName;
+                                        entry.name = newName.isEmpty() ? ColorHistory.formatTimestamp(now) : newName;
                                         entry.timestamp = now;
-                                        saveHistory(history);
+                                        historyStore.save(history);
                                         adapter.notifyDataSetChanged();
                                     })
                                     .setNegativeButton("Cancel", null)
@@ -970,7 +880,7 @@ public class MainActivity extends Activity {
                                     .setMessage("Remove \"" + entry.name + "\" (" + hex + ") from history?")
                                     .setPositiveButton("Delete", (d2, w2) -> {
                                         history.remove(position);
-                                        saveHistory(history);
+                                        historyStore.save(history);
                                         adapter.notifyDataSetChanged();
                                         Toast.makeText(this, "Deleted " + hex, Toast.LENGTH_SHORT).show();
                                         dialog.setTitle("Captured Colors (" + history.size() + ")");
@@ -1186,9 +1096,9 @@ public class MainActivity extends Activity {
                     long now = System.currentTimeMillis();
                     String newName = nameInput.getText().toString().trim();
                     entry.color = editedColor[0];
-                    entry.name = newName.isEmpty() ? formatTimestamp(now) : newName;
+                    entry.name = newName.isEmpty() ? ColorHistory.formatTimestamp(now) : newName;
                     entry.timestamp = now;
-                    saveHistory(history);
+                    historyStore.save(history);
                     adapter.notifyDataSetChanged();
                     Toast.makeText(this, "Updated " + entry.name, Toast.LENGTH_SHORT).show();
                 })
@@ -1196,13 +1106,10 @@ public class MainActivity extends Activity {
                     long now = System.currentTimeMillis();
                     String newName = nameInput.getText().toString().trim();
                     if (newName.isEmpty() || newName.equals(entry.name)) {
-                        newName = formatTimestamp(now);
+                        newName = ColorHistory.formatTimestamp(now);
                     }
-                    history.add(0, new ColorEntry(editedColor[0], newName, now));
-                    if (history.size() > MAX_HISTORY) {
-                        history.subList(MAX_HISTORY, history.size()).clear();
-                    }
-                    saveHistory(history);
+                    ColorHistory.prepend(history, new ColorEntry(editedColor[0], newName, now));
+                    historyStore.save(history);
                     adapter.notifyDataSetChanged();
                     historyDialog.setTitle("Captured Colors (" + history.size() + ")");
                     Toast.makeText(this, "Saved new: " + newName, Toast.LENGTH_SHORT).show();
