@@ -2,7 +2,6 @@ package net.basov.whatcoloristhis;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -18,10 +17,6 @@ import android.view.View;
 import android.widget.ImageButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.Button;
-import android.widget.ScrollView;
-import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -42,7 +37,6 @@ public class MainActivity extends Activity {
     private AppSettings settings;
     private ColorHistory historyStore;
     private CameraController camera;
-    private ReticleView reticle;
     private LinearLayout infoPill;
     private View colorSwatch;
     private TextView hexLabel;
@@ -72,7 +66,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
-        reticle = new ReticleView(this, settings);
+        ReticleView reticle = new ReticleView(this, settings);
         root.addView(reticle, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -121,7 +115,7 @@ public class MainActivity extends Activity {
         root.addView(flashButton);
 
         configButton = createArcButton(R.drawable.ic_config, "Config", false);
-        configButton.setOnClickListener(v -> showConfigDialog());
+        configButton.setOnClickListener(v -> new SettingsDialog(this, settings, reticle).show());
         root.addView(configButton);
 
         resetPreviewUi();
@@ -150,7 +144,7 @@ public class MainActivity extends Activity {
         return btn;
     }
 
-    private void applyButtonLayout() {
+    void applyButtonLayout() {
         boolean isLeftHand = settings.isLeftHanded();
         int arcGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.START : Gravity.END);
         int cfgGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.END : Gravity.START);
@@ -188,111 +182,6 @@ public class MainActivity extends Activity {
             lp.rightMargin = px;
             lp.leftMargin = 0;
         }
-    }
-
-    private void showConfigDialog() {
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(24), dp(16), dp(24), dp(8));
-        scroll.addView(container);
-
-        Switch handSwitch = new Switch(this);
-        handSwitch.setText("Left-handed mode");
-        handSwitch.setChecked(settings.isLeftHanded());
-        handSwitch.setPadding(0, dp(8), 0, dp(12));
-        handSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            settings.setLeftHanded(checked);
-            applyButtonLayout();
-        });
-        container.addView(handSwitch);
-
-        TextView radiusLabel = new TextView(this);
-        radiusLabel.setText("Arc radius: " + settings.arcRadiusDp() + " dp");
-        radiusLabel.setPadding(0, dp(8), 0, dp(4));
-        container.addView(radiusLabel);
-
-        SeekBar radiusSeek = new SeekBar(this);
-        radiusSeek.setMax(AppSettings.MAX_ARC_RADIUS_DP - AppSettings.MIN_ARC_RADIUS_DP);
-        radiusSeek.setProgress(Math.max(0,
-                Math.min(radiusSeek.getMax(), settings.arcRadiusDp() - AppSettings.MIN_ARC_RADIUS_DP)));
-        radiusSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                settings.setArcRadiusDp(AppSettings.MIN_ARC_RADIUS_DP + progress);
-                radiusLabel.setText("Arc radius: " + settings.arcRadiusDp() + " dp");
-                applyButtonLayout();
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        container.addView(radiusSeek);
-
-        boolean average = settings.isRectSampling();
-        Switch sampleSwitch = new Switch(this);
-        sampleSwitch.setText("Average small rectangle (instead of single point)");
-        sampleSwitch.setChecked(average);
-        sampleSwitch.setPadding(0, dp(16), 0, dp(8));
-        container.addView(sampleSwitch);
-
-        int dim = settings.rectSize();
-        TextView rectSizeLabel = new TextView(this);
-        rectSizeLabel.setText("Rectangle size: " + dim + "x" + dim + " px");
-        rectSizeLabel.setPadding(0, dp(4), 0, dp(4));
-        rectSizeLabel.setEnabled(average);
-        container.addView(rectSizeLabel);
-
-        SeekBar rectSizeSeek = new SeekBar(this);
-        rectSizeSeek.setMax(AppSettings.MAX_RECT_HALF_SIZE_PX - AppSettings.MIN_RECT_HALF_SIZE_PX);
-        rectSizeSeek.setProgress(Math.max(0,
-                Math.min(rectSizeSeek.getMax(), settings.rectHalfSize() - AppSettings.MIN_RECT_HALF_SIZE_PX)));
-        rectSizeSeek.setEnabled(average);
-        rectSizeSeek.setPadding(0, 0, 0, dp(16));
-        rectSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                settings.setRectHalfSize(AppSettings.MIN_RECT_HALF_SIZE_PX + progress);
-                int d = settings.rectSize();
-                rectSizeLabel.setText("Rectangle size: " + d + "x" + d + " px");
-                reticle.invalidate();
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        container.addView(rectSizeSeek);
-
-        sampleSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            settings.setRectSampling(checked);
-            rectSizeLabel.setEnabled(checked);
-            rectSizeSeek.setEnabled(checked);
-            reticle.invalidate();
-        });
-
-        Button aboutBtn = new Button(this);
-        aboutBtn.setText("About");
-        aboutBtn.setOnClickListener(v -> showAboutDialog());
-        container.addView(aboutBtn);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Config")
-                .setView(scroll)
-                .setPositiveButton("Close", null)
-                .show();
-    }
-
-    private void showAboutDialog() {
-        String msg = "What color is this? v" + BuildConfig.VERSION_NAME + "\n\n"
-                + "Inspired by the project of:\n"
-                + "tvbarthel (github.com/tvbarthel/CameraColorPicker)\n\n"
-                + "Modern SDK rewrite & features:\n"
-                + "Mikhail Basov\n\n"
-                + "Zero-dependency Android Camera2 implementation.";
-
-        new AlertDialog.Builder(this)
-                .setTitle("About")
-                .setMessage(msg)
-                .setPositiveButton("OK", null)
-                .show();
     }
 
     @Override
