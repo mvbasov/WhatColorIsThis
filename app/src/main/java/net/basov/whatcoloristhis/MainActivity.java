@@ -67,6 +67,25 @@ public class MainActivity extends Activity {
     private static final String KEY_RECT_SIZE = "cfg_rect_size";
     private static final int MAX_HISTORY = 50;
 
+    private static final int MIN_ARC_RADIUS_DP = 100;
+    private static final int MAX_ARC_RADIUS_DP = 220;
+    private static final int DEFAULT_ARC_RADIUS_DP = 148;
+    private static final int ARC_EDGE_PADDING_DP = 24;
+    private static final double COS_45_DEGREES = 0.7071;
+
+    private static final int MIN_RECT_HALF_SIZE_PX = 2;
+    private static final int MAX_RECT_HALF_SIZE_PX = 20;
+    private static final int DEFAULT_RECT_HALF_SIZE_PX = 5;
+    private static final int SAMPLE_INTERVAL_MS = 80;
+    private static final int SAMPLE_WIDTH_PX = 640;
+    private static final int SAMPLE_HEIGHT_PX = 480;
+    private static final int PREVIEW_WIDTH_PX = 1280;
+    private static final int PREVIEW_HEIGHT_PX = 720;
+
+    private static final int HUE_CIRCLE_DEGREES = 360;
+    private static final int HUE_STEP_DEGREES = 30;
+    private static final int HSL_PRESET_PERCENT = 50;
+
     private TextureView textureView;
     private View reticle;
     private View colorSwatch;
@@ -77,9 +96,9 @@ public class MainActivity extends Activity {
     private ImageButton configButton;
 
     private boolean isLeftHand = false;
-    private int arcRadiusDp = 148;
+    private int arcRadiusDp = DEFAULT_ARC_RADIUS_DP;
     private boolean useRectSample = false;
-    private int rectHalfSize = 5;
+    private int rectHalfSize = DEFAULT_RECT_HALF_SIZE_PX;
 
     private CameraDevice cameraDevice;
     private CameraCaptureSession captureSession;
@@ -105,9 +124,9 @@ public class MainActivity extends Activity {
     private void loadConfig() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         isLeftHand = prefs.getBoolean(KEY_LEFT_HAND, false);
-        arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, 148);
+        arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, DEFAULT_ARC_RADIUS_DP);
         useRectSample = prefs.getBoolean(KEY_RECT_SAMPLE, false);
-        rectHalfSize = prefs.getInt(KEY_RECT_SIZE, 5);
+        rectHalfSize = prefs.getInt(KEY_RECT_SIZE, DEFAULT_RECT_HALF_SIZE_PX);
     }
 
     private void buildUi() {
@@ -226,22 +245,19 @@ public class MainActivity extends Activity {
         int cfgGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.END : Gravity.START);
 
         int r = arcRadiusDp;
-        int diag = (int) Math.round(r * 0.7071);
-        int edgePad = 24;
+        int diag = (int) Math.round(r * COS_45_DEGREES);
+        int edgePad = ARC_EDGE_PADDING_DP;
 
-        // 0 deg: History
         FrameLayout.LayoutParams histLp = new FrameLayout.LayoutParams(dp(56), dp(56), arcGravity);
         setHorizontalMargin(histLp, isLeftHand, dp(r));
         histLp.bottomMargin = dp(edgePad);
         historyButton.setLayoutParams(histLp);
 
-        // 45 deg: Capture (primary)
         FrameLayout.LayoutParams capLp = new FrameLayout.LayoutParams(dp(64), dp(64), arcGravity);
         setHorizontalMargin(capLp, isLeftHand, dp(diag));
         capLp.bottomMargin = dp(diag);
         captureButton.setLayoutParams(capLp);
 
-        // 90 deg: Flash
         FrameLayout.LayoutParams flashLp = new FrameLayout.LayoutParams(dp(56), dp(56), arcGravity);
         setHorizontalMargin(flashLp, isLeftHand, dp(edgePad));
         flashLp.bottomMargin = dp(r);
@@ -289,12 +305,13 @@ public class MainActivity extends Activity {
         container.addView(radiusLabel);
 
         SeekBar radiusSeek = new SeekBar(this);
-        radiusSeek.setMax(120); // 100..220 dp
-        radiusSeek.setProgress(Math.max(0, Math.min(120, arcRadiusDp - 100)));
+        radiusSeek.setMax(MAX_ARC_RADIUS_DP - MIN_ARC_RADIUS_DP);
+        radiusSeek.setProgress(Math.max(0,
+                Math.min(radiusSeek.getMax(), arcRadiusDp - MIN_ARC_RADIUS_DP)));
         radiusSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                arcRadiusDp = 100 + progress;
+                arcRadiusDp = MIN_ARC_RADIUS_DP + progress;
                 radiusLabel.setText("Arc radius: " + arcRadiusDp + " dp");
                 prefs.edit().putInt(KEY_ARC_RADIUS, arcRadiusDp).apply();
                 applyButtonLayout();
@@ -310,7 +327,7 @@ public class MainActivity extends Activity {
         sampleSwitch.setPadding(0, dp(16), 0, dp(8));
         container.addView(sampleSwitch);
 
-        // A half-size of 2 to 20 gives a 5x5 to 41x41 pixel sample.
+        // Include the center pixel and the pixels on both sides.
         int dim = rectHalfSize * 2 + 1;
         TextView rectSizeLabel = new TextView(this);
         rectSizeLabel.setText("Rectangle size: " + dim + "x" + dim + " px");
@@ -319,14 +336,15 @@ public class MainActivity extends Activity {
         container.addView(rectSizeLabel);
 
         SeekBar rectSizeSeek = new SeekBar(this);
-        rectSizeSeek.setMax(18); // 2..20
-        rectSizeSeek.setProgress(Math.max(0, Math.min(18, rectHalfSize - 2)));
+        rectSizeSeek.setMax(MAX_RECT_HALF_SIZE_PX - MIN_RECT_HALF_SIZE_PX);
+        rectSizeSeek.setProgress(Math.max(0,
+                Math.min(rectSizeSeek.getMax(), rectHalfSize - MIN_RECT_HALF_SIZE_PX)));
         rectSizeSeek.setEnabled(useRectSample);
         rectSizeSeek.setPadding(0, 0, 0, dp(16));
         rectSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                rectHalfSize = 2 + progress;
+                rectHalfSize = MIN_RECT_HALF_SIZE_PX + progress;
                 int d = rectHalfSize * 2 + 1;
                 rectSizeLabel.setText("Rectangle size: " + d + "x" + d + " px");
                 prefs.edit().putInt(KEY_RECT_SIZE, rectHalfSize).apply();
@@ -449,7 +467,8 @@ public class MainActivity extends Activity {
             if (backCameraId == null) return;
 
             isOpeningCamera = true;
-            imageReader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 2);
+            imageReader = ImageReader.newInstance(SAMPLE_WIDTH_PX, SAMPLE_HEIGHT_PX,
+                    ImageFormat.YUV_420_888, 2);
             imageReader.setOnImageAvailableListener(onImageAvailable, bgHandler);
 
             manager.openCamera(backCameraId, new CameraDevice.StateCallback() {
@@ -486,7 +505,7 @@ public class MainActivity extends Activity {
         try {
             SurfaceTexture texture = textureView.getSurfaceTexture();
             if (texture == null || cameraDevice == null || imageReader == null) return;
-            texture.setDefaultBufferSize(1280, 720);
+            texture.setDefaultBufferSize(PREVIEW_WIDTH_PX, PREVIEW_HEIGHT_PX);
             Surface previewSurface = new Surface(texture);
             Surface readerSurface = imageReader.getSurface();
 
@@ -515,7 +534,7 @@ public class MainActivity extends Activity {
         if (image == null) return;
         try {
             long now = System.currentTimeMillis();
-            if (now - lastSampleTime < 80) return; // ~12 Hz UI update
+            if (now - lastSampleTime < SAMPLE_INTERVAL_MS) return;
             lastSampleTime = now;
 
             int color = sampleCenterYuvColor(image);
@@ -1003,7 +1022,7 @@ public class MainActivity extends Activity {
         SeekBar bSeek = new SeekBar(this); bSeek.setMax(255);
 
         TextView hLbl = new TextView(this);
-        SeekBar hSeek = new SeekBar(this); hSeek.setMax(360);
+        SeekBar hSeek = new SeekBar(this); hSeek.setMax(HUE_CIRCLE_DEGREES);
         TextView sLbl = new TextView(this);
         SeekBar sSeek = new SeekBar(this); sSeek.setMax(100);
         TextView lLbl = new TextView(this);
@@ -1109,25 +1128,25 @@ public class MainActivity extends Activity {
         lSeek.setOnSeekBarChangeListener(hslListener);
 
         hPreset.setOnClickListener(v -> {
-            String[] hues = new String[12];
+            String[] hues = new String[HUE_CIRCLE_DEGREES / HUE_STEP_DEGREES];
             for (int i = 0; i < hues.length; i++) {
-                hues[i] = (i * 30) + "°";
+                hues[i] = (i * HUE_STEP_DEGREES) + "°";
             }
             new AlertDialog.Builder(this)
                     .setTitle("Set hue")
                     .setItems(hues, (d, which) -> {
-                        hSeek.setProgress(which * 30);
+                        hSeek.setProgress(which * HUE_STEP_DEGREES);
                         updateFromHsl.run();
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
         });
         sPreset.setOnClickListener(v -> {
-            sSeek.setProgress(50);
+            sSeek.setProgress(HSL_PRESET_PERCENT);
             updateFromHsl.run();
         });
         lPreset.setOnClickListener(v -> {
-            lSeek.setProgress(50);
+            lSeek.setProgress(HSL_PRESET_PERCENT);
             updateFromHsl.run();
         });
 
