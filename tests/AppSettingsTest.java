@@ -31,6 +31,11 @@ public final class AppSettingsTest {
         restored.setRectSampling(true);
         check(restored.sampleHalfSize() == 2, "Restore rectangle size after point sampling");
         check("-1".equals(new ColorHistory(prefs).storedValue()), "Keep history intact");
+        prefs.edit().putInt("cfg_rect_size", Integer.MIN_VALUE).apply();
+        check(new AppSettings(prefs).sampleHalfSize() == 2, "Negative saved half-size");
+        prefs.edit().putInt("cfg_rect_size", Integer.MAX_VALUE).apply();
+        check(new AppSettings(prefs).sampleHalfSize() == 20, "Oversized saved half-size");
+        check(prefs.getInt("cfg_rect_size", 0) == Integer.MAX_VALUE, "Loading must not write");
         System.out.println("App settings tests passed.");
     }
 

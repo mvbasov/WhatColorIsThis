@@ -9,6 +9,7 @@ public final class ColorSamplerTest {
     public static void main(String[] args) {
         checkPoint();
         checkRectangles();
+        checkBufferBounds();
         checkInterleaved(false);
         checkInterleaved(true);
         System.out.println("Color sampling tests passed.");
@@ -57,6 +58,27 @@ public final class ColorSamplerTest {
             int side = half * 2 + 1;
             int mean = 200 * (side * side - 1) / (side * side);
             expect(image, half, 0xff000000 | mean * 0x010101);
+        }
+    }
+
+    private static void checkBufferBounds() {
+        // The 41x41 sample reaches the final pixel. No trailing row padding is mapped.
+        ByteBuffer y = ByteBuffer.allocateDirect(3 + 41 * 44 + 42);
+        ByteBuffer uv = ByteBuffer.allocateDirect(5 + 20 * 44 + 42);
+        for (int i = 3; i < y.capacity(); i++) y.put(i, (byte) 100);
+        for (int i = 5; i < uv.capacity(); i += 2) {
+            uv.put(i, (byte) 160);
+            uv.put(i + 1, (byte) 96);
+        }
+        y.position(3);
+        ByteBuffer u = uv.asReadOnlyBuffer().position(5);
+        ByteBuffer v = uv.asReadOnlyBuffer().position(6);
+        Image image = new Image(42, 42, new Image.Plane(y, 44, 1),
+                new Image.Plane(u, 44, 2), new Image.Plane(v, 44, 2));
+        expect(image, 0, 0xff386f9b);
+        expect(image, 20, 0xff386f9b);
+        if (y.position() != 3 || u.position() != 5 || v.position() != 6) {
+            throw new AssertionError("Sampling moved a plane buffer");
         }
     }
 

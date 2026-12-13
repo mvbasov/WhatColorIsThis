@@ -66,8 +66,7 @@ final class SettingsDialog implements SeekBar.OnSeekBarChangeListener {
 
         SeekBar rectSizeSeek = new SeekBar(activity);
         rectSizeSeek.setMax(AppSettings.MAX_RECT_HALF_SIZE_PX - AppSettings.MIN_RECT_HALF_SIZE_PX);
-        rectSizeSeek.setProgress(Math.max(0,
-                Math.min(rectSizeSeek.getMax(), settings.rectHalfSize() - AppSettings.MIN_RECT_HALF_SIZE_PX)));
+        rectSizeSeek.setProgress(settings.rectHalfSize() - AppSettings.MIN_RECT_HALF_SIZE_PX);
         rectSizeSeek.setEnabled(average);
         rectSizeSeek.setPadding(0, 0, 0, activity.dp(16));
         rectSizeSeek.setOnSeekBarChangeListener(this);

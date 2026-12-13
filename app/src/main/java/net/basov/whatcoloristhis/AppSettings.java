@@ -28,7 +28,8 @@ final class AppSettings {
         leftHanded = prefs.getBoolean(KEY_LEFT_HAND, false);
         arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, DEFAULT_ARC_RADIUS_DP);
         rectSampling = prefs.getBoolean(KEY_RECT_SAMPLE, false);
-        rectHalfSize = prefs.getInt(KEY_RECT_SIZE, DEFAULT_RECT_HALF_SIZE_PX);
+        int half = prefs.getInt(KEY_RECT_SIZE, DEFAULT_RECT_HALF_SIZE_PX);
+        rectHalfSize = Math.max(MIN_RECT_HALF_SIZE_PX, Math.min(MAX_RECT_HALF_SIZE_PX, half));
     }
 
     boolean isLeftHanded() { return leftHanded; }
