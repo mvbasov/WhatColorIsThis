@@ -10,25 +10,11 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ImageFormat;
 import android.graphics.Paint;
-import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.hardware.camera2.CameraAccessException;
-import android.hardware.camera2.CameraCaptureSession;
-import android.hardware.camera2.CameraCharacteristics;
-import android.hardware.camera2.CameraDevice;
-import android.hardware.camera2.CameraManager;
-import android.hardware.camera2.CaptureRequest;
-import android.media.Image;
-import android.media.ImageReader;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.HandlerThread;
-import android.os.SystemClock;
 import android.view.Gravity;
-import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -50,7 +36,6 @@ import net.basov.whatcoloristhis.ColorHistory.ColorEntry;
 import org.json.JSONException;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public class MainActivity extends Activity {
@@ -61,19 +46,13 @@ public class MainActivity extends Activity {
     private static final int ARC_EDGE_PADDING_DP = 24;
     private static final double COS_45_DEGREES = 0.7071;
 
-    private static final int SAMPLE_INTERVAL_MS = 80;
-    private static final int SAMPLE_WIDTH_PX = 640;
-    private static final int SAMPLE_HEIGHT_PX = 480;
-    private static final int PREVIEW_WIDTH_PX = 1280;
-    private static final int PREVIEW_HEIGHT_PX = 720;
-
     private static final int HUE_CIRCLE_DEGREES = 360;
     private static final int HUE_STEP_DEGREES = 30;
     private static final int HSL_PRESET_PERCENT = 50;
 
     private AppSettings settings;
     private ColorHistory historyStore;
-    private TextureView textureView;
+    private CameraController camera;
     private View reticle;
     private LinearLayout infoPill;
     private View colorSwatch;
@@ -83,19 +62,8 @@ public class MainActivity extends Activity {
     private ImageButton flashButton;
     private ImageButton configButton;
 
-    private CameraDevice cameraDevice;
-    private CameraCaptureSession captureSession;
-    private CaptureRequest.Builder previewBuilder;
-    private volatile ImageReader imageReader;
-    private Surface previewSurface;
-    private Handler bgHandler;
-
-    private boolean hasFlash;
-    private boolean isFlashOn;
-    private boolean isResumed = false;
     private boolean permissionRequested = false;
     private Integer displayedColor;
-    private volatile long lastSampleTime = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,8 +77,8 @@ public class MainActivity extends Activity {
     private void buildUi() {
         FrameLayout root = new FrameLayout(this);
 
-        textureView = new TextureView(this);
-        textureView.setSurfaceTextureListener(surfaceListener);
+        TextureView textureView = new TextureView(this);
+        camera = new CameraController(this, textureView, settings);
         root.addView(textureView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -157,7 +125,7 @@ public class MainActivity extends Activity {
         infoPill.setPadding(dp(14), dp(10), dp(18), dp(10));
         infoPill.setOnClickListener(v -> {
             if (displayedColor != null) copyColorToClipboard(displayedColor);
-            else tryOpenCamera();
+            else camera.tryOpen();
         });
 
         colorSwatch = new View(this);
@@ -187,7 +155,7 @@ public class MainActivity extends Activity {
         root.addView(captureButton);
 
         flashButton = createArcButton(R.drawable.ic_flash_off, "Flash", false);
-        flashButton.setOnClickListener(v -> toggleFlash());
+        flashButton.setOnClickListener(v -> camera.toggleFlash());
         root.addView(flashButton);
 
         configButton = createArcButton(R.drawable.ic_config, "Config", false);
@@ -368,21 +336,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        isResumed = true;
+        camera.resume();
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             if (!permissionRequested) {
                 permissionRequested = true;
                 requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
             }
-            return;
         }
-        tryOpenCamera();
     }
 
     @Override
     protected void onPause() {
-        isResumed = false;
-        closeCamera();
+        camera.pause();
         super.onPause();
     }
 
@@ -391,7 +356,7 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_CAMERA) {
             permissionRequested = false;
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                tryOpenCamera();
+                camera.tryOpen();
             } else {
                 Toast.makeText(this, "Camera permission is required", Toast.LENGTH_LONG).show();
                 finish();
@@ -399,171 +364,36 @@ public class MainActivity extends Activity {
         }
     }
 
-    private final TextureView.SurfaceTextureListener surfaceListener = new TextureView.SurfaceTextureListener() {
-        @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) { tryOpenCamera(); }
-        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {}
-        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
-            closeCamera();
-            return true;
-        }
-        @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
-    };
-
-    private void tryOpenCamera() {
-        if (!isResumed || imageReader != null || !textureView.isAvailable()) return;
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
-        resetPreviewUi();
-        CameraManager manager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
-        try {
-            String backCameraId = null;
-            for (String id : manager.getCameraIdList()) {
-                CameraCharacteristics chars = manager.getCameraCharacteristics(id);
-                Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
-                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
-                    backCameraId = id;
-                    hasFlash = Boolean.TRUE.equals(chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
-                    break;
-                }
-            }
-            if (backCameraId == null) {
-                cameraFailed();
-                return;
-            }
-
-            ImageReader reader = ImageReader.newInstance(SAMPLE_WIDTH_PX, SAMPLE_HEIGHT_PX,
-                    ImageFormat.YUV_420_888, 2);
-            imageReader = reader;
-            HandlerThread thread = new HandlerThread("CameraBg");
-            thread.start();
-            bgHandler = new Handler(thread.getLooper());
-            reader.setOnImageAvailableListener(onImageAvailable, bgHandler);
-
-            // Keep camera state on the UI looper. Only image sampling runs on CameraBg.
-            manager.openCamera(backCameraId, new CameraDevice.StateCallback() {
-                @Override
-                public void onOpened(CameraDevice camera) {
-                    if (reader != imageReader) {
-                        camera.close();
-                        return;
-                    }
-                    cameraDevice = camera;
-                    startPreview(camera);
-                }
-
-                @Override
-                public void onDisconnected(CameraDevice camera) {
-                    if (camera != cameraDevice) camera.close();
-                    if (reader == imageReader) cameraFailed();
-                }
-
-                @Override
-                public void onError(CameraDevice camera, int error) {
-                    onDisconnected(camera);
-                }
-            }, null);
-        } catch (CameraAccessException | SecurityException | IllegalArgumentException | IllegalStateException e) {
-            cameraFailed();
-        }
-    }
-
-    private void startPreview(CameraDevice camera) {
-        try {
-            SurfaceTexture texture = textureView.getSurfaceTexture();
-            if (texture == null) {
-                cameraFailed();
-                return;
-            }
-            texture.setDefaultBufferSize(PREVIEW_WIDTH_PX, PREVIEW_HEIGHT_PX);
-            previewSurface = new Surface(texture);
-            Surface readerSurface = imageReader.getSurface();
-
-            previewBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            previewBuilder.addTarget(previewSurface);
-            previewBuilder.addTarget(readerSurface);
-            previewBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-
-            camera.createCaptureSession(Arrays.asList(previewSurface, readerSurface),
-                    new CameraCaptureSession.StateCallback() {
-                        @Override
-                        public void onConfigured(CameraCaptureSession session) {
-                            if (camera != cameraDevice) {
-                                session.close();
-                                return;
-                            }
-                            captureSession = session;
-                            try {
-                                session.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
-                            } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-                                cameraFailed();
-                            }
-                        }
-
-                        @Override
-                        public void onConfigureFailed(CameraCaptureSession session) {
-                            if (camera == cameraDevice) cameraFailed();
-                        }
-                    }, null);
-        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-            cameraFailed();
-        }
-    }
-
-    private void cameraFailed() {
-        closeCamera();
-        hexLabel.setText("Camera unavailable\nTap to retry");
-        infoPill.setEnabled(true);
-    }
-
-    private void resetPreviewUi() {
+    void resetPreviewUi() {
         displayedColor = null;
         flashButton.setVisibility(View.GONE);
-        isFlashOn = false;
-        flashButton.setImageResource(R.drawable.ic_flash_off);
+        showFlashState(false);
         infoPill.setEnabled(false);
         captureButton.setEnabled(false);
         colorSwatch.setBackgroundColor(Color.TRANSPARENT);
         hexLabel.setText("Waiting for camera…");
     }
 
-    private final ImageReader.OnImageAvailableListener onImageAvailable = reader -> {
-        if (reader != imageReader) return;
-        Image image = reader.acquireLatestImage();
-        if (image == null) return;
-        try {
-            long now = SystemClock.elapsedRealtime();
-            if (now - lastSampleTime < SAMPLE_INTERVAL_MS) return;
-            lastSampleTime = now;
+    void showCameraError() {
+        hexLabel.setText("Camera unavailable\nTap to retry");
+        infoPill.setEnabled(true);
+    }
 
-            int color = ColorSampler.sampleCenter(image, settings.sampleHalfSize());
-            final String hex = String.format("#%06X", (0xFFFFFF & color));
-            final String rgb = String.format("RGB(%d, %d, %d)",
-                    Color.red(color), Color.green(color), Color.blue(color));
+    void showSample(int color, String readout, boolean hasFlash) {
+        if (displayedColor == null && hasFlash) flashButton.setVisibility(View.VISIBLE);
+        displayedColor = color;
+        colorSwatch.setBackgroundColor(color);
+        hexLabel.setText(readout);
+        infoPill.setEnabled(true);
+        captureButton.setEnabled(true);
+    }
 
-            runOnUiThread(() -> {
-                if (!isResumed || cameraDevice == null || reader != imageReader) return;
-                if (displayedColor == null && hasFlash) flashButton.setVisibility(View.VISIBLE);
-                displayedColor = color;
-                colorSwatch.setBackgroundColor(color);
-                hexLabel.setText(hex + "\n" + rgb);
-                infoPill.setEnabled(true);
-                captureButton.setEnabled(true);
-            });
-        } finally {
-            image.close();
-        }
-    };
+    void showFlashState(boolean enabled) {
+        flashButton.setImageResource(enabled ? R.drawable.ic_flash_on : R.drawable.ic_flash_off);
+    }
 
-    private void toggleFlash() {
-        if (!hasFlash || cameraDevice == null || previewBuilder == null || captureSession == null) return;
-        int mode = isFlashOn ? CaptureRequest.FLASH_MODE_OFF : CaptureRequest.FLASH_MODE_TORCH;
-        try {
-            previewBuilder.set(CaptureRequest.FLASH_MODE, mode);
-            captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
-            isFlashOn = !isFlashOn;
-            flashButton.setImageResource(isFlashOn ? R.drawable.ic_flash_on : R.drawable.ic_flash_off);
-        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-            Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show();
-        }
+    void showFlashError() {
+        Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show();
     }
 
     private void copyColorToClipboard(int color) {
@@ -1045,22 +875,5 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
-    }
-
-    private void closeCamera() {
-        resetPreviewUi();
-        previewBuilder = null;
-        if (captureSession != null) { captureSession.close(); captureSession = null; }
-        if (cameraDevice != null) { cameraDevice.close(); cameraDevice = null; }
-        if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
-        if (imageReader != null) {
-            ImageReader reader = imageReader;
-            imageReader = null;
-            reader.setOnImageAvailableListener(null, null);
-            // Finish sampling any acquired image before closing its reader.
-            bgHandler.post(reader::close);
-            bgHandler.getLooper().quitSafely();
-            bgHandler = null;
-        }
     }
 }
