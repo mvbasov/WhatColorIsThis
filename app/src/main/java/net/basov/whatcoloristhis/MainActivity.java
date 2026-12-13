@@ -49,7 +49,6 @@ import net.basov.whatcoloristhis.ColorHistory.ColorEntry;
 
 import org.json.JSONException;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -535,7 +534,7 @@ public class MainActivity extends Activity {
             if (now - lastSampleTime < SAMPLE_INTERVAL_MS) return;
             lastSampleTime = now;
 
-            int color = sampleCenterYuvColor(image);
+            int color = ColorSampler.sampleCenter(image, settings.sampleHalfSize());
             final String hex = String.format("#%06X", (0xFFFFFF & color));
             final String rgb = String.format("RGB(%d, %d, %d)",
                     Color.red(color), Color.green(color), Color.blue(color));
@@ -553,50 +552,6 @@ public class MainActivity extends Activity {
             image.close();
         }
     };
-
-    private int sampleCenterYuvColor(Image image) {
-        int w = image.getWidth();
-        int h = image.getHeight();
-        int cx = w / 2;
-        int cy = h / 2;
-
-        Image.Plane yPlane = image.getPlanes()[0];
-        Image.Plane uPlane = image.getPlanes()[1];
-        Image.Plane vPlane = image.getPlanes()[2];
-
-        ByteBuffer yBuf = yPlane.getBuffer();
-        ByteBuffer uBuf = uPlane.getBuffer();
-        ByteBuffer vBuf = vPlane.getBuffer();
-
-        int yRowStride = yPlane.getRowStride();
-        int yPixStride = yPlane.getPixelStride();
-        int uRowStride = uPlane.getRowStride();
-        int uPixStride = uPlane.getPixelStride();
-        int vRowStride = vPlane.getRowStride();
-        int vPixStride = vPlane.getPixelStride();
-
-        int half = settings.sampleHalfSize();
-        int rSum = 0, gSum = 0, bSum = 0, count = 0;
-
-        for (int py = cy - half; py <= cy + half; py++) {
-            for (int px = cx - half; px <= cx + half; px++) {
-                int yIdx = py * yRowStride + px * yPixStride;
-                int uIdx = (py / 2) * uRowStride + (px / 2) * uPixStride;
-                int vIdx = (py / 2) * vRowStride + (px / 2) * vPixStride;
-
-                int y = yBuf.get(yIdx) & 0xFF;
-                int u = (uBuf.get(uIdx) & 0xFF) - 128;
-                int v = (vBuf.get(vIdx) & 0xFF) - 128;
-
-                rSum += ColorUtils.clamp((int) (y + 1.370705f * v));
-                gSum += ColorUtils.clamp((int) (y - 0.337633f * u - 0.698001f * v));
-                bSum += ColorUtils.clamp((int) (y + 1.732446f * u));
-                count++;
-            }
-        }
-
-        return Color.rgb(rSum / count, gSum / count, bSum / count);
-    }
 
     private void toggleFlash() {
         if (!hasFlash || cameraDevice == null || previewBuilder == null || captureSession == null) return;

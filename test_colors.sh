@@ -12,5 +12,8 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$out" \
   app/src/main/java/net/basov/whatcoloristhis/ColorUtils.java \
-  tests/ColorUtilsTest.java
+  app/src/main/java/net/basov/whatcoloristhis/ColorSampler.java \
+  tests/stubs/android/graphics/Color.java tests/stubs/android/media/Image.java \
+  tests/ColorUtilsTest.java tests/ColorSamplerTest.java
 java -cp "$out" net.basov.whatcoloristhis.ColorUtilsTest
+java -cp "$out" net.basov.whatcoloristhis.ColorSamplerTest

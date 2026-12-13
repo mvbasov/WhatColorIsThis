@@ -90,15 +90,16 @@ Dockerfile and rerun `./make_builder.sh`.
 The signed APK is in `app/build/outputs/apk/release/`.
 The version name and code are in [app/build.gradle](app/build.gradle).
 
-## Test color conversions
+## Test color conversions and camera sampling
 
 After building the Docker image, run `./test_colors.sh`. The tests use
 the image offline and mount the project read-only. To run directly with
 a local JDK 17 or newer, use `./test_colors.sh --local`.
 
 The tests check channel limits, known colors, every 24-bit RGB round trip
-and every integer HSL slider combination. They run before release signing
-and compile outside the app module.
+and every integer HSL slider combination. Synthetic YUV frames cover point
+and rectangle sampling, padded rows, and both planar and interleaved
+chroma. These tests run before release signing outside the app module.
 
 ## Test color history and settings
 
