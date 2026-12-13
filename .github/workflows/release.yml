@@ -23,6 +23,9 @@ jobs:
       - name: Test color conversions
         run: ./test_colors.sh
 
+      - name: Test color history
+        run: ./test_history.sh
+
       - name: Decode signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

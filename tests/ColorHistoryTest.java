@@ -1,0 +1,89 @@
+package net.basov.whatcoloristhis;
+
+import android.content.SharedPreferences;
+import net.basov.whatcoloristhis.ColorHistory.ColorEntry;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.List;
+import java.util.TimeZone;
+
+public final class ColorHistoryTest {
+    public static void main(String[] args) throws JSONException {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        checkExport();
+        checkLegacyFormats();
+        checkInvalidHistory();
+        checkLimitAndReset();
+        System.out.println("Color history tests passed.");
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static void checkExport() throws JSONException {
+        String name = "Синий \"sky\"\n\\";
+        long time = 1700000000123L;
+        String json = ColorHistory.toJson(List.of(
+                new ColorEntry(0xff04abcd, name, time),
+                new ColorEntry(0xff04abcd, "Duplicate", time + 1)));
+        JSONObject first = new JSONArray(json).getJSONObject(0);
+        check(first.getString("hex").equals("#04ABCD"), "HEX format");
+        JSONArray rgb = first.getJSONArray("rgb");
+        check(rgb.length() == 3 && rgb.getInt(0) == 4 && rgb.getInt(1) == 171
+                && rgb.getInt(2) == 205, "RGB channels");
+        check(first.getString("name").equals(name) && first.getLong("timestamp") == time,
+                "Exported name and timestamp");
+        List<ColorEntry> entries = ColorHistory.fromJson(json);
+        check(entries.size() == 2 && entries.get(0).name.equals(name)
+                && entries.get(0).color == 0xff04abcd && entries.get(0).timestamp == time
+                && entries.get(1).name.equals("Duplicate") && entries.get(1).color == 0xff04abcd,
+                "Round trip, escaping and duplicate order");
+    }
+
+    private static void checkLegacyFormats() throws JSONException {
+        check(ColorHistory.parseStored(null).isEmpty(), "Missing history");
+        check(ColorHistory.parseStored("  ").isEmpty(), "Blank history");
+        check(ColorHistory.parseStored("[]").isEmpty(), "Empty JSON");
+        List<ColorEntry> entries = ColorHistory.parseStored(" -16777216, -1 ");
+        check(entries.size() == 2 && entries.get(0).color == 0xff000000
+                && entries.get(1).color == 0xffffffff, "Legacy integer list");
+        entries = ColorHistory.parseStored("[{\"color\":-65536,\"timestamp\":0,\"name\":\"  \"}]");
+        check(entries.get(0).color == 0xffff0000, "Legacy JSON integer");
+        check(entries.get(0).name.equals("1970-01-01 00:00:00"), "Timestamp fallback");
+    }
+
+    private static void checkInvalidHistory() {
+        for (Object bad : List.of(42, "[", "[]extra", "[{}]", "[{\"hex\":\"#xyzxyz\"}]",
+                "[{\"color\":1.5}]", "[{\"color\":-1},{}]", "1,bad", "1,", "1,,2")) {
+            try {
+                ColorHistory.parseStored(bad);
+                throw new AssertionError("Accepted invalid history: " + bad);
+            } catch (JSONException | IllegalArgumentException expected) {
+                // Reject the entire history, including a valid prefix.
+            }
+        }
+    }
+
+    private static void checkLimitAndReset() throws JSONException {
+        SharedPreferences prefs = new SharedPreferences();
+        prefs.edit().putString("setting", "keep").putString("color_history", "-1").apply();
+        ColorHistory store = new ColorHistory(prefs);
+        List<ColorEntry> entries = ColorHistory.parseStored(store.storedValue());
+        check(entries.size() == 1 && entries.get(0).color == -1, "Existing preference key");
+        for (int i = 0; i < 51; i++) {
+            ColorHistory.prepend(entries, new ColorEntry(0xff000000 | i, "Entry " + i, i));
+        }
+        store.save(entries);
+        entries = ColorHistory.parseStored(prefs.getAll().get("color_history"));
+        check(entries.size() == 50, "History limit");
+        for (int i = 0; i < 50; i++) {
+            check(entries.get(i).timestamp == 50 - i, "Wrong order at " + i);
+        }
+        store.reset();
+        check(store.storedValue() == null && "keep".equals(prefs.getAll().get("setting")),
+                "Reset must remove only history");
+    }
+}

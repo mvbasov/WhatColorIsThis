@@ -100,6 +100,20 @@ The tests check channel limits, known colors, every 24-bit RGB round trip
 and every integer HSL slider combination. They run before release signing
 and compile outside the app module.
 
+## Test color history
+
+Run `./test_history.sh` to check JSON export and import, legacy data,
+invalid records, the 50-entry limit and reset behavior. If your builder
+predates the history tests, run `./make_builder.sh` once to update it.
+
+The builder downloads and verifies an Android JSON JAR when it builds the
+image. The test runs offline with in-memory preferences and a test version
+of Android's color functions. These files stay outside the APK. The release
+workflow runs both test suites before it reads the signing key.
+
+For a local JDK, set `ANDROID_JSON_JAR` to the absolute path of the JAR
+specified in the Dockerfile and run `./test_history.sh --local`.
+
 ## Publish a GitHub release
 
 Configure these GitHub Actions repository secrets for the
