@@ -8,9 +8,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -53,7 +51,7 @@ public class MainActivity extends Activity {
     private AppSettings settings;
     private ColorHistory historyStore;
     private CameraController camera;
-    private View reticle;
+    private ReticleView reticle;
     private LinearLayout infoPill;
     private View colorSwatch;
     private TextView hexLabel;
@@ -83,34 +81,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
-        reticle = new View(this) {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            {
-                paint.setColor(Color.WHITE);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(4f);
-            }
-            @Override
-            protected void onDraw(Canvas canvas) {
-                float cx = getWidth() / 2f;
-                float cy = getHeight() / 2f;
-                if (settings.isRectSampling()) {
-                    float half = Math.max(12f, settings.rectHalfSize() * 4.4f);
-                    float outer = half + 20f;
-                    canvas.drawRect(cx - half, cy - half, cx + half, cy + half, paint);
-                    canvas.drawLine(cx - outer, cy, cx - half, cy, paint);
-                    canvas.drawLine(cx + half, cy, cx + outer, cy, paint);
-                    canvas.drawLine(cx, cy - outer, cx, cy - half, paint);
-                    canvas.drawLine(cx, cy + half, cx, cy + outer, paint);
-                } else {
-                    canvas.drawCircle(cx, cy, 24f, paint);
-                    canvas.drawLine(cx - 40f, cy, cx - 12f, cy, paint);
-                    canvas.drawLine(cx + 12f, cy, cx + 40f, cy, paint);
-                    canvas.drawLine(cx, cy - 40f, cx, cy - 12f, paint);
-                    canvas.drawLine(cx, cy + 12f, cx, cy + 40f, paint);
-                }
-            }
-        };
+        reticle = new ReticleView(this, settings);
         root.addView(reticle, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -292,7 +263,7 @@ public class MainActivity extends Activity {
                 settings.setRectHalfSize(AppSettings.MIN_RECT_HALF_SIZE_PX + progress);
                 int d = settings.rectSize();
                 rectSizeLabel.setText("Rectangle size: " + d + "x" + d + " px");
-                if (reticle != null) reticle.invalidate();
+                reticle.invalidate();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
@@ -303,7 +274,7 @@ public class MainActivity extends Activity {
             settings.setRectSampling(checked);
             rectSizeLabel.setEnabled(checked);
             rectSizeSeek.setEnabled(checked);
-            if (reticle != null) reticle.invalidate();
+            reticle.invalidate();
         });
 
         Button aboutBtn = new Button(this);
