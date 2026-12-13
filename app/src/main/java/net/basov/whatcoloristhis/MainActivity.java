@@ -44,10 +44,6 @@ public class MainActivity extends Activity {
     private static final int ARC_EDGE_PADDING_DP = 24;
     private static final double COS_45_DEGREES = 0.7071;
 
-    private static final int HUE_CIRCLE_DEGREES = 360;
-    private static final int HUE_STEP_DEGREES = 30;
-    private static final int HSL_PRESET_PERCENT = 50;
-
     private AppSettings settings;
     private ColorHistory historyStore;
     private CameraController camera;
@@ -138,7 +134,7 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
-    private int dp(int value) {
+    int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
@@ -568,10 +564,11 @@ public class MainActivity extends Activity {
                 .create();
 
         exportBtn.setOnClickListener(v -> exportHistoryToClipboard(history));
-        importBtn.setOnClickListener(v -> importHistoryFromClipboard(history, () -> {
+        Runnable refreshHistory = () -> {
             adapter.notifyDataSetChanged();
             dialog.setTitle("Captured Colors (" + history.size() + ")");
-        }));
+        };
+        importBtn.setOnClickListener(v -> importHistoryFromClipboard(history, refreshHistory));
 
         listView.setOnItemClickListener((parent, view, position, id) -> {
             copyColorToClipboard(history.get(position).color);
@@ -586,7 +583,7 @@ public class MainActivity extends Activity {
                     .setTitle(entry.name + " (" + hex + ")")
                     .setItems(actions, (d, which) -> {
                         if (which == 0) {
-                            showColorEditorDialog(history, position, adapter, dialog);
+                            new ColorEditorDialog(this).show(entry, history, historyStore, refreshHistory);
                         } else if (which == 1) {
                             EditText input = new EditText(this);
                             input.setText(entry.name);
@@ -624,227 +621,5 @@ public class MainActivity extends Activity {
         });
 
         dialog.show();
-    }
-
-    private Button addHslPresetRow(LinearLayout container, TextView label, SeekBar seek,
-                                   String buttonText, String description) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(label, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button preset = new Button(this);
-        preset.setText(buttonText);
-        preset.setContentDescription(description);
-        row.addView(preset, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        container.addView(row);
-        container.addView(seek);
-        return preset;
-    }
-
-    private void showColorEditorDialog(List<ColorEntry> history, int position,
-                                       ArrayAdapter<ColorEntry> adapter, AlertDialog historyDialog) {
-        ColorEntry entry = history.get(position);
-        final int[] editedColor = {entry.color};
-        final boolean[] syncing = {false};
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(20), dp(14), dp(20), dp(8));
-        scroll.addView(container);
-
-        LinearLayout previewRow = new LinearLayout(this);
-        previewRow.setOrientation(LinearLayout.HORIZONTAL);
-        previewRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        View previewSwatch = new View(this);
-        previewSwatch.setBackgroundColor(editedColor[0]);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(56), dp(56));
-        swLp.setMarginEnd(dp(14));
-        previewRow.addView(previewSwatch, swLp);
-
-        TextView previewText = new TextView(this);
-        previewText.setTypeface(Typeface.MONOSPACE);
-        previewText.setTextSize(13f);
-        previewRow.addView(previewText);
-        container.addView(previewRow);
-
-        TextView nameLabel = new TextView(this);
-        nameLabel.setText("Name:");
-        nameLabel.setPadding(0, dp(12), 0, dp(2));
-        container.addView(nameLabel);
-
-        EditText nameInput = new EditText(this);
-        nameInput.setText(entry.name);
-        nameInput.setSelection(entry.name.length());
-        nameInput.setSingleLine(true);
-        container.addView(nameInput);
-
-        TextView rLbl = new TextView(this);
-        SeekBar rSeek = new SeekBar(this); rSeek.setMax(255);
-        TextView gLbl = new TextView(this);
-        SeekBar gSeek = new SeekBar(this); gSeek.setMax(255);
-        TextView bLbl = new TextView(this);
-        SeekBar bSeek = new SeekBar(this); bSeek.setMax(255);
-
-        TextView hLbl = new TextView(this);
-        SeekBar hSeek = new SeekBar(this); hSeek.setMax(HUE_CIRCLE_DEGREES);
-        TextView sLbl = new TextView(this);
-        SeekBar sSeek = new SeekBar(this); sSeek.setMax(100);
-        TextView lLbl = new TextView(this);
-        SeekBar lSeek = new SeekBar(this); lSeek.setMax(100);
-
-        TextView rgbHeader = new TextView(this);
-        rgbHeader.setText("RGB");
-        rgbHeader.setTypeface(Typeface.DEFAULT_BOLD);
-        rgbHeader.setPadding(0, dp(12), 0, dp(4));
-        container.addView(rgbHeader);
-        container.addView(rLbl); container.addView(rSeek);
-        container.addView(gLbl); container.addView(gSeek);
-        container.addView(bLbl); container.addView(bSeek);
-
-        TextView hslHeader = new TextView(this);
-        hslHeader.setText("HSL");
-        hslHeader.setTypeface(Typeface.DEFAULT_BOLD);
-        hslHeader.setPadding(0, dp(12), 0, dp(4));
-        container.addView(hslHeader);
-        Button hPreset = addHslPresetRow(container, hLbl, hSeek, "Set hue", "Set hue preset");
-        Button sPreset = addHslPresetRow(container, sLbl, sSeek, "50%", "Set saturation to 50 percent");
-        Button lPreset = addHslPresetRow(container, lLbl, lSeek, "50%", "Set lightness to 50 percent");
-
-        Runnable updateReadout = () -> {
-            int c = editedColor[0];
-            int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
-            // Show the selected HSL values without rounding them through RGB.
-            int hi = hSeek.getProgress(), si = sSeek.getProgress(), li = lSeek.getProgress();
-
-            previewSwatch.setBackgroundColor(c);
-            String hex = String.format("#%06X", (0xFFFFFF & c));
-            previewText.setText(hex + "\nRGB(" + r + ", " + g + ", " + b + ")\nHSL(" + hi + "°, " + si + "%, " + li + "%)");
-
-            rLbl.setText("R: " + r);
-            gLbl.setText("G: " + g);
-            bLbl.setText("B: " + b);
-            hLbl.setText("H: " + hi + "°");
-            sLbl.setText("S: " + si + "%");
-            lLbl.setText("L: " + li + "%");
-        };
-
-        int initR = Color.red(editedColor[0]);
-        int initG = Color.green(editedColor[0]);
-        int initB = Color.blue(editedColor[0]);
-        float[] initHsl = new float[3];
-        ColorUtils.rgbToHsl(initR, initG, initB, initHsl);
-        syncing[0] = true;
-        rSeek.setProgress(initR);
-        gSeek.setProgress(initG);
-        bSeek.setProgress(initB);
-        hSeek.setProgress(Math.round(initHsl[0]));
-        sSeek.setProgress(Math.round(initHsl[1]));
-        lSeek.setProgress(Math.round(initHsl[2]));
-        syncing[0] = false;
-        updateReadout.run();
-
-        SeekBar.OnSeekBarChangeListener rgbListener = new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (syncing[0] || !fromUser) return;
-                syncing[0] = true;
-                int r = rSeek.getProgress();
-                int g = gSeek.getProgress();
-                int b = bSeek.getProgress();
-                editedColor[0] = Color.rgb(r, g, b);
-                float[] hsl = new float[3];
-                ColorUtils.rgbToHsl(r, g, b, hsl);
-                hSeek.setProgress(Math.round(hsl[0]));
-                sSeek.setProgress(Math.round(hsl[1]));
-                lSeek.setProgress(Math.round(hsl[2]));
-                updateReadout.run();
-                syncing[0] = false;
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        };
-        rSeek.setOnSeekBarChangeListener(rgbListener);
-        gSeek.setOnSeekBarChangeListener(rgbListener);
-        bSeek.setOnSeekBarChangeListener(rgbListener);
-
-        Runnable updateFromHsl = () -> {
-            syncing[0] = true;
-            int c = ColorUtils.hslToRgb(
-                    hSeek.getProgress(), sSeek.getProgress(), lSeek.getProgress());
-            editedColor[0] = c;
-            rSeek.setProgress(Color.red(c));
-            gSeek.setProgress(Color.green(c));
-            bSeek.setProgress(Color.blue(c));
-            updateReadout.run();
-            syncing[0] = false;
-        };
-
-        SeekBar.OnSeekBarChangeListener hslListener = new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (syncing[0] || !fromUser) return;
-                updateFromHsl.run();
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        };
-        hSeek.setOnSeekBarChangeListener(hslListener);
-        sSeek.setOnSeekBarChangeListener(hslListener);
-        lSeek.setOnSeekBarChangeListener(hslListener);
-
-        hPreset.setOnClickListener(v -> {
-            String[] hues = new String[HUE_CIRCLE_DEGREES / HUE_STEP_DEGREES];
-            for (int i = 0; i < hues.length; i++) {
-                hues[i] = (i * HUE_STEP_DEGREES) + "°";
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle("Set hue")
-                    .setItems(hues, (d, which) -> {
-                        hSeek.setProgress(which * HUE_STEP_DEGREES);
-                        updateFromHsl.run();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
-        sPreset.setOnClickListener(v -> {
-            sSeek.setProgress(HSL_PRESET_PERCENT);
-            updateFromHsl.run();
-        });
-        lPreset.setOnClickListener(v -> {
-            lSeek.setProgress(HSL_PRESET_PERCENT);
-            updateFromHsl.run();
-        });
-
-        new AlertDialog.Builder(this)
-                .setTitle("Edit Color")
-                .setView(scroll)
-                .setPositiveButton("Save", (d, w) -> {
-                    long now = System.currentTimeMillis();
-                    String newName = nameInput.getText().toString().trim();
-                    entry.color = editedColor[0];
-                    entry.name = newName.isEmpty() ? ColorHistory.formatTimestamp(now) : newName;
-                    entry.timestamp = now;
-                    historyStore.save(history);
-                    adapter.notifyDataSetChanged();
-                    Toast.makeText(this, "Updated " + entry.name, Toast.LENGTH_SHORT).show();
-                })
-                .setNeutralButton("Save as New", (d, w) -> {
-                    long now = System.currentTimeMillis();
-                    String newName = nameInput.getText().toString().trim();
-                    if (newName.isEmpty() || newName.equals(entry.name)) {
-                        newName = ColorHistory.formatTimestamp(now);
-                    }
-                    ColorHistory.prepend(history, new ColorEntry(editedColor[0], newName, now));
-                    historyStore.save(history);
-                    adapter.notifyDataSetChanged();
-                    historyDialog.setTitle("Captured Colors (" + history.size() + ")");
-                    Toast.makeText(this, "Saved new: " + newName, Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 }
