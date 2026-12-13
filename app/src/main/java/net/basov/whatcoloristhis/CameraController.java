@@ -12,6 +12,7 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
+import android.hardware.display.DisplayManager;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Handler;
@@ -19,13 +20,14 @@ import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.Size;
+import android.view.Display;
 import android.view.Surface;
 import android.view.TextureView;
 
 import java.util.Arrays;
 
 final class CameraController implements TextureView.SurfaceTextureListener,
-        ImageReader.OnImageAvailableListener {
+        ImageReader.OnImageAvailableListener, DisplayManager.DisplayListener {
     private static final int SAMPLE_INTERVAL_MS = 80;
     private static final int SAMPLE_WIDTH_PX = 640;
     private static final int SAMPLE_HEIGHT_PX = 480;
@@ -41,6 +43,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private CaptureRequest.Builder previewBuilder;
     private volatile ImageReader imageReader;
     private Size previewSize;
+    private int sensorOrientation;
     private Surface previewSurface;
     private Handler bgHandler;
 
@@ -58,11 +61,13 @@ final class CameraController implements TextureView.SurfaceTextureListener,
 
     void resume() {
         isResumed = true;
+        activity.getSystemService(DisplayManager.class).registerDisplayListener(this, null);
         tryOpen();
     }
 
     void pause() {
         isResumed = false;
+        activity.getSystemService(DisplayManager.class).unregisterDisplayListener(this);
         closeCamera();
     }
 
@@ -77,8 +82,25 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         return true;
     }
 
-    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {}
+    @Override
+    public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {
+        updatePreview();
+    }
+
+    // A 180-degree display rotation leaves the surface dimensions unchanged.
+    @Override public void onDisplayChanged(int displayId) { updatePreview(); }
+    @Override public void onDisplayAdded(int displayId) {}
+    @Override public void onDisplayRemoved(int displayId) {}
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
+
+    private void updatePreview() {
+        Display display = textureView.getDisplay();
+        int width = textureView.getWidth();
+        int height = textureView.getHeight();
+        if (cameraDevice == null || display == null || width == 0 || height == 0) return;
+        textureView.setTransform(CameraSizes.previewTransform(previewSize, sensorOrientation,
+                display.getRotation(), width, height));
+    }
 
     void tryOpen() {
         if (!isResumed || imageReader != null || !textureView.isAvailable()) return;
@@ -104,6 +126,8 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 if (previewSize == null || sampleSize == null) continue;
 
                 backCameraId = id;
+                Integer orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
+                sensorOrientation = orientation == null ? 0 : orientation;
                 hasFlash = Boolean.TRUE.equals(chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
                 break;
             }
@@ -156,6 +180,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 return;
             }
             texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+            updatePreview();
             previewSurface = new Surface(texture);
             Surface readerSurface = imageReader.getSurface();
 

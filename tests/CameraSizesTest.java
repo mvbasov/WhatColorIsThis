@@ -1,5 +1,6 @@
 package net.basov.whatcoloristhis;
 
+import android.graphics.Matrix;
 import android.util.Size;
 
 public final class CameraSizesTest {
@@ -28,7 +29,32 @@ public final class CameraSizesTest {
         Size larger = new Size(640, 600);
         check(CameraSizes.choose(new Size[]{larger, wide}, 640, 480, limit, 41) == wide,
                 "Prefer lower bandwidth on equal distance");
-        System.out.println("Camera size tests passed.");
+        for (Size size : new Size[]{hd, vga}) {
+            for (int sensor = 0; sensor < 360; sensor += 90) {
+                for (int rotation = 0; rotation < 4; rotation++) {
+                    checkPreview(size, sensor, rotation, 1080, 1920);
+                    checkPreview(size, sensor, rotation, 1920, 1080);
+                    checkPreview(size, sensor, rotation, 701, 701);
+                }
+            }
+        }
+        System.out.println("Camera size and preview tests passed.");
+    }
+
+    private static void checkPreview(Size size, int sensor, int rotation, int width, int height) {
+        Matrix m = CameraSizes.previewTransform(size, sensor, rotation, width, height);
+        check(m.cx == width / 2f && m.cy == height / 2f, "Preview center");
+        check(m.degrees == -90 * rotation, "Display rotation");
+        float x = width * m.sx;
+        float y = height * m.sy;
+        float shownWidth = rotation % 2 == 0 ? x : y;
+        float shownHeight = rotation % 2 == 0 ? y : x;
+        float aspect = (float) size.getWidth() / size.getHeight();
+        if ((sensor + 90 * rotation) % 180 != 0) aspect = 1 / aspect;
+        check(Math.abs(shownWidth / shownHeight - aspect) < 0.00001f, "Aspect ratio");
+        check(shownWidth >= width - 0.001f && shownHeight >= height - 0.001f, "Fill view");
+        check(Math.abs(shownWidth - width) < 0.001f || Math.abs(shownHeight - height) < 0.001f,
+                "Minimum crop");
     }
 
     private static void check(boolean ok, String message) {

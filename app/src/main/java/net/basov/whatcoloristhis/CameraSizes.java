@@ -1,5 +1,6 @@
 package net.basov.whatcoloristhis;
 
+import android.graphics.Matrix;
 import android.util.Size;
 
 final class CameraSizes {
@@ -25,5 +26,20 @@ final class CameraSizes {
             }
         }
         return best;
+    }
+
+    static Matrix previewTransform(Size size, int sensorDegrees, int rotation, int width, int height) {
+        // TextureView already rotates the buffer for the sensor, then stretches it to the view.
+        boolean swap = sensorDegrees % 180 != 0;
+        float w = swap ? size.getHeight() : size.getWidth();
+        float h = swap ? size.getWidth() : size.getHeight();
+        boolean sideways = rotation % 2 != 0;
+        float scale = Math.max(width / (sideways ? h : w), height / (sideways ? w : h));
+        float cx = width / 2f;
+        float cy = height / 2f;
+        Matrix matrix = new Matrix();
+        matrix.setScale(scale * w / width, scale * h / height, cx, cy);
+        matrix.postRotate(-90f * rotation, cx, cy);
+        return matrix;
     }
 }
