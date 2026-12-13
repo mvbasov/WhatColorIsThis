@@ -50,29 +50,42 @@ Run these commands from the repository root with Docker installed.
 The image includes JDK 17, Gradle, and Android SDK 35.
 
 ```bash
-docker build -t alpine-android-builder - < Dockerfile
+./make_builder.sh
 ```
 
 For an update, place the original signing keystore in the repository root
 as `release.keystore`. If the file is missing, the container generates a
 new key. Keep a private backup of the keystore and its credentials.
 
-Create a local `.env` file. Replace the example values with your credentials.
-For a new keystore, use the same password for both entries.
-
-```dotenv
-KEYSTORE_PASSWORD=your-keystore-password
-KEY_PASSWORD=your-key-password
-KEY_ALIAS=release_key
-```
+Create a local `.env` file with your signing credentials. The build script
+reads it as Bash code. Quote literal passwords, especially if they contain
+spaces or dollar signs. For a new keystore, use the same password for both
+entries.
 
 ```bash
-docker run --rm \
-  -u "$(id -u):$(id -g)" \
-  -v "$(pwd):/workspace" \
-  --env-file .env \
-  alpine-android-builder
+KEYSTORE_PASSWORD='your-keystore-password'
+KEY_PASSWORD='your-key-password'
+KEY_ALIAS='release_key'
 ```
+
+Run the first build online to populate the caches.
+
+```bash
+./make_apk.sh
+```
+
+Subsequent builds can use the local image and cached dependencies with
+network access disabled. Add `--info` to either mode for Gradle diagnostics.
+
+```bash
+./make_apk.sh --offline
+```
+
+The script keeps Gradle and Android tool data under
+`${XDG_CACHE_HOME:-$HOME/.cache}/WhatColorIsThis/`. After clearing the
+cache or changing dependencies, run an online build again. The image
+supplies the SDK packages. If an SDK package is missing, update the
+Dockerfile and rerun `./make_builder.sh`.
 
 The signed APK is in `app/build/outputs/apk/release/`.
 The version name and code are in [app/build.gradle](app/build.gradle).

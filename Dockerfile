@@ -4,6 +4,7 @@ ENV ANDROID_HOME=/opt/android-sdk
 ENV CMDLINE_TOOLS_REV=13114758
 ENV GRADLE_VERSION=8.10.2
 ENV HOME=/tmp
+ENV ANDROID_USER_HOME=/tmp/.android
 ENV GRADLE_USER_HOME=/tmp/.gradle
 ENV PATH=${PATH}:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/build-tools/35.0.0:/opt/gradle/gradle-${GRADLE_VERSION}/bin
 
@@ -31,7 +32,7 @@ RUN mkdir -p ${ANDROID_HOME}/cmdline-tools && \
 
 # Accept licenses and install SDK 35 + Build Tools 35.0.0
 RUN yes | sdkmanager --licenses > /dev/null && \
-    sdkmanager --install "platforms;android-35" "build-tools;35.0.0" && \
+    sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" && \
     chmod -R a+rX ${ANDROID_HOME}
 
 # Install Gradle
@@ -54,4 +55,5 @@ CMD ["/bin/bash", "-c", "\
       -keyalg RSA -keysize 2048 -validity 18250 \
       -dname 'CN=WhatColorIsThis, OU=Dev, O=Local, L=City, S=State, C=UN'; \
   fi && \
-  gradle assembleRelease --no-daemon"]
+  exec gradle assembleRelease --no-daemon -Pandroid.builder.sdkDownload=false \
+    ${BUILD_OFFLINE:+--offline} ${BUILD_INFO:+--info}"]
