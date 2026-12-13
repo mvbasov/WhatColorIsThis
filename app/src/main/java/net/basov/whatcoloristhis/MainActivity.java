@@ -113,13 +113,11 @@ public class MainActivity extends Activity {
     private void buildUi() {
         FrameLayout root = new FrameLayout(this);
 
-        // 1. Live Camera Preview
         textureView = new TextureView(this);
         root.addView(textureView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // 2. Center Reticle Crosshair (Point or Small Rectangle)
         reticle = new View(this) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             {
@@ -152,7 +150,6 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // 3. Top Floating Color Readout Pill (tap to copy)
         LinearLayout infoPill = new LinearLayout(this);
         infoPill.setOrientation(LinearLayout.HORIZONTAL);
         infoPill.setGravity(Gravity.CENTER_VERTICAL);
@@ -183,7 +180,6 @@ public class MainActivity extends Activity {
         pillLp.topMargin = dp(40);
         root.addView(infoPill, pillLp);
 
-        // 4. Three Icon-Only Circular Buttons in a Thumb Arc + Config Button
         historyButton = createArcButton(R.drawable.ic_history, "History", false);
         historyButton.setOnClickListener(v -> showHistoryDialog());
         root.addView(historyButton);
@@ -251,7 +247,6 @@ public class MainActivity extends Activity {
         flashLp.bottomMargin = dp(r);
         flashButton.setLayoutParams(flashLp);
 
-        // Opposite corner: Config
         FrameLayout.LayoutParams cfgLp = new FrameLayout.LayoutParams(dp(48), dp(48), cfgGravity);
         setHorizontalMargin(cfgLp, !isLeftHand, dp(edgePad));
         cfgLp.bottomMargin = dp(edgePad);
@@ -277,7 +272,6 @@ public class MainActivity extends Activity {
         container.setPadding(dp(24), dp(16), dp(24), dp(8));
         scroll.addView(container);
 
-        // 1. Left / Right hand switch
         Switch handSwitch = new Switch(this);
         handSwitch.setText("Left-handed mode");
         handSwitch.setChecked(isLeftHand);
@@ -289,7 +283,6 @@ public class MainActivity extends Activity {
         });
         container.addView(handSwitch);
 
-        // 2. Arc radius slider (100dp - 220dp)
         TextView radiusLabel = new TextView(this);
         radiusLabel.setText("Arc radius: " + arcRadiusDp + " dp");
         radiusLabel.setPadding(0, dp(8), 0, dp(4));
@@ -311,14 +304,13 @@ public class MainActivity extends Activity {
         });
         container.addView(radiusSeek);
 
-        // 3. Sampling mode: Point vs Small Rectangle
         Switch sampleSwitch = new Switch(this);
         sampleSwitch.setText("Average small rectangle (instead of single point)");
         sampleSwitch.setChecked(useRectSample);
         sampleSwitch.setPadding(0, dp(16), 0, dp(8));
         container.addView(sampleSwitch);
 
-        // 3b. Rectangle size slider (half: 2..20 -> 5x5..41x41 px)
+        // A half-size of 2 to 20 gives a 5x5 to 41x41 pixel sample.
         int dim = rectHalfSize * 2 + 1;
         TextView rectSizeLabel = new TextView(this);
         rectSizeLabel.setText("Rectangle size: " + dim + "x" + dim + " px");
@@ -353,7 +345,6 @@ public class MainActivity extends Activity {
             if (reticle != null) reticle.invalidate();
         });
 
-        // 4. About button
         Button aboutBtn = new Button(this);
         aboutBtn.setText("About");
         aboutBtn.setOnClickListener(v -> showAboutDialog());
@@ -697,7 +688,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Migrate legacy comma-separated int list
+        // Read history saved in the legacy comma-separated format.
         long now = System.currentTimeMillis();
         for (String part : trimmed.split(",")) {
             try {
@@ -763,7 +754,6 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        // Top action bar: Export JSON / Import JSON
         LinearLayout actionBar = new LinearLayout(this);
         actionBar.setOrientation(LinearLayout.HORIZONTAL);
         actionBar.setPadding(dp(12), dp(8), dp(12), dp(4));
@@ -978,7 +968,6 @@ public class MainActivity extends Activity {
         container.setPadding(dp(20), dp(14), dp(20), dp(8));
         scroll.addView(container);
 
-        // Preview swatch + live HEX/RGB/HSL readout
         LinearLayout previewRow = new LinearLayout(this);
         previewRow.setOrientation(LinearLayout.HORIZONTAL);
         previewRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -995,7 +984,6 @@ public class MainActivity extends Activity {
         previewRow.addView(previewText);
         container.addView(previewRow);
 
-        // Editable name input
         TextView nameLabel = new TextView(this);
         nameLabel.setText("Name:");
         nameLabel.setPadding(0, dp(12), 0, dp(2));
@@ -1007,7 +995,6 @@ public class MainActivity extends Activity {
         nameInput.setSingleLine(true);
         container.addView(nameInput);
 
-        // RGB Sliders
         TextView rLbl = new TextView(this);
         SeekBar rSeek = new SeekBar(this); rSeek.setMax(255);
         TextView gLbl = new TextView(this);
@@ -1015,7 +1002,6 @@ public class MainActivity extends Activity {
         TextView bLbl = new TextView(this);
         SeekBar bSeek = new SeekBar(this); bSeek.setMax(255);
 
-        // HSL Sliders
         TextView hLbl = new TextView(this);
         SeekBar hSeek = new SeekBar(this); hSeek.setMax(360);
         TextView sLbl = new TextView(this);
@@ -1059,7 +1045,6 @@ public class MainActivity extends Activity {
             lLbl.setText("L: " + li + "%");
         };
 
-        // Initialize slider positions
         int initR = Color.red(editedColor[0]);
         int initG = Color.green(editedColor[0]);
         int initB = Color.blue(editedColor[0]);
