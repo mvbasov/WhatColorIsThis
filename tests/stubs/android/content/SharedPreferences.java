@@ -3,7 +3,7 @@ package android.content;
 import java.util.HashMap;
 import java.util.Map;
 
-// In-memory subset used by the desktop history tests.
+// In-memory subset used by the desktop preference tests.
 public final class SharedPreferences {
     private final Map<String, Object> values = new HashMap<>();
 
@@ -11,14 +11,32 @@ public final class SharedPreferences {
         return new HashMap<>(values);
     }
 
+    public boolean getBoolean(String key, boolean fallback) {
+        return (Boolean) values.getOrDefault(key, fallback);
+    }
+
+    public int getInt(String key, int fallback) {
+        return (Integer) values.getOrDefault(key, fallback);
+    }
+
     public Editor edit() {
         return new Editor();
     }
 
     public final class Editor {
-        private final Map<String, String> changes = new HashMap<>();
+        private final Map<String, Object> changes = new HashMap<>();
 
         public Editor putString(String key, String value) {
+            changes.put(key, value);
+            return this;
+        }
+
+        public Editor putBoolean(String key, boolean value) {
+            changes.put(key, value);
+            return this;
+        }
+
+        public Editor putInt(String key, int value) {
             changes.put(key, value);
             return this;
         }

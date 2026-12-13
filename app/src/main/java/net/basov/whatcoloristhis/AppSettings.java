@@ -1,0 +1,60 @@
+package net.basov.whatcoloristhis;
+
+import android.content.SharedPreferences;
+
+final class AppSettings {
+    private static final String KEY_LEFT_HAND = "cfg_left_hand";
+    private static final String KEY_ARC_RADIUS = "cfg_arc_radius";
+    private static final String KEY_RECT_SAMPLE = "cfg_rect_sample";
+    private static final String KEY_RECT_SIZE = "cfg_rect_size";
+
+    static final int MIN_ARC_RADIUS_DP = 100;
+    static final int MAX_ARC_RADIUS_DP = 220;
+    private static final int DEFAULT_ARC_RADIUS_DP = 148;
+    static final int MIN_RECT_HALF_SIZE_PX = 2;
+    static final int MAX_RECT_HALF_SIZE_PX = 20;
+    private static final int DEFAULT_RECT_HALF_SIZE_PX = 5;
+
+    private final SharedPreferences prefs;
+    private boolean leftHanded;
+    private int arcRadiusDp;
+
+    // The camera thread reads these while the settings dialog is open.
+    private volatile boolean rectSampling;
+    private volatile int rectHalfSize;
+
+    AppSettings(SharedPreferences prefs) {
+        this.prefs = prefs;
+        leftHanded = prefs.getBoolean(KEY_LEFT_HAND, false);
+        arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, DEFAULT_ARC_RADIUS_DP);
+        rectSampling = prefs.getBoolean(KEY_RECT_SAMPLE, false);
+        rectHalfSize = prefs.getInt(KEY_RECT_SIZE, DEFAULT_RECT_HALF_SIZE_PX);
+    }
+
+    boolean isLeftHanded() { return leftHanded; }
+    int arcRadiusDp() { return arcRadiusDp; }
+    boolean isRectSampling() { return rectSampling; }
+    int rectHalfSize() { return rectHalfSize; }
+    int rectSize() { return rectHalfSize * 2 + 1; }
+    int sampleHalfSize() { return rectSampling ? rectHalfSize : 0; }
+
+    void setLeftHanded(boolean enabled) {
+        leftHanded = enabled;
+        prefs.edit().putBoolean(KEY_LEFT_HAND, enabled).apply();
+    }
+
+    void setArcRadiusDp(int radius) {
+        arcRadiusDp = radius;
+        prefs.edit().putInt(KEY_ARC_RADIUS, radius).apply();
+    }
+
+    void setRectSampling(boolean enabled) {
+        rectSampling = enabled;
+        prefs.edit().putBoolean(KEY_RECT_SAMPLE, enabled).apply();
+    }
+
+    void setRectHalfSize(int size) {
+        rectHalfSize = size;
+        prefs.edit().putInt(KEY_RECT_SIZE, size).apply();
+    }
+}

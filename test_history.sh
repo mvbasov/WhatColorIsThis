@@ -19,5 +19,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp "$jar" -d "$ou
   tests/stubs/android/content/SharedPreferences.java \
   tests/stubs/android/graphics/Color.java \
   app/src/main/java/net/basov/whatcoloristhis/ColorHistory.java \
-  tests/ColorHistoryTest.java
+  app/src/main/java/net/basov/whatcoloristhis/AppSettings.java \
+  tests/ColorHistoryTest.java tests/AppSettingsTest.java
 java -cp "$out:$jar" net.basov.whatcoloristhis.ColorHistoryTest
+java -cp "$out:$jar" net.basov.whatcoloristhis.AppSettingsTest

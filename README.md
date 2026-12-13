@@ -100,10 +100,11 @@ The tests check channel limits, known colors, every 24-bit RGB round trip
 and every integer HSL slider combination. They run before release signing
 and compile outside the app module.
 
-## Test color history
+## Test color history and settings
 
 Run `./test_history.sh` to check JSON export and import, legacy data,
-invalid records, the 50-entry limit and reset behavior. If your builder
+invalid records, the 50-entry limit and reset behavior. The same command
+checks settings defaults, persistence and sampling sizes. If your builder
 predates the history tests, run `./make_builder.sh` once to update it.
 
 The builder downloads and verifies an Android JSON JAR when it builds the

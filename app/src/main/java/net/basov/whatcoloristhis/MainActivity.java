@@ -58,20 +58,10 @@ public class MainActivity extends Activity {
 
     private static final int REQ_CAMERA = 100;
     private static final String PREFS_NAME = "color_picker_prefs";
-    private static final String KEY_LEFT_HAND = "cfg_left_hand";
-    private static final String KEY_ARC_RADIUS = "cfg_arc_radius";
-    private static final String KEY_RECT_SAMPLE = "cfg_rect_sample";
-    private static final String KEY_RECT_SIZE = "cfg_rect_size";
 
-    private static final int MIN_ARC_RADIUS_DP = 100;
-    private static final int MAX_ARC_RADIUS_DP = 220;
-    private static final int DEFAULT_ARC_RADIUS_DP = 148;
     private static final int ARC_EDGE_PADDING_DP = 24;
     private static final double COS_45_DEGREES = 0.7071;
 
-    private static final int MIN_RECT_HALF_SIZE_PX = 2;
-    private static final int MAX_RECT_HALF_SIZE_PX = 20;
-    private static final int DEFAULT_RECT_HALF_SIZE_PX = 5;
     private static final int SAMPLE_INTERVAL_MS = 80;
     private static final int SAMPLE_WIDTH_PX = 640;
     private static final int SAMPLE_HEIGHT_PX = 480;
@@ -82,6 +72,7 @@ public class MainActivity extends Activity {
     private static final int HUE_STEP_DEGREES = 30;
     private static final int HSL_PRESET_PERCENT = 50;
 
+    private AppSettings settings;
     private ColorHistory historyStore;
     private TextureView textureView;
     private View reticle;
@@ -92,11 +83,6 @@ public class MainActivity extends Activity {
     private ImageButton captureButton;
     private ImageButton flashButton;
     private ImageButton configButton;
-
-    private boolean isLeftHand = false;
-    private int arcRadiusDp = DEFAULT_ARC_RADIUS_DP;
-    private boolean useRectSample = false;
-    private int rectHalfSize = DEFAULT_RECT_HALF_SIZE_PX;
 
     private CameraDevice cameraDevice;
     private CameraCaptureSession captureSession;
@@ -115,17 +101,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        historyStore = new ColorHistory(getSharedPreferences(PREFS_NAME, MODE_PRIVATE));
-        loadConfig();
-        buildUi();
-    }
-
-    private void loadConfig() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        isLeftHand = prefs.getBoolean(KEY_LEFT_HAND, false);
-        arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, DEFAULT_ARC_RADIUS_DP);
-        useRectSample = prefs.getBoolean(KEY_RECT_SAMPLE, false);
-        rectHalfSize = prefs.getInt(KEY_RECT_SIZE, DEFAULT_RECT_HALF_SIZE_PX);
+        settings = new AppSettings(prefs);
+        historyStore = new ColorHistory(prefs);
+        buildUi();
     }
 
     private void buildUi() {
@@ -148,8 +127,8 @@ public class MainActivity extends Activity {
             protected void onDraw(Canvas canvas) {
                 float cx = getWidth() / 2f;
                 float cy = getHeight() / 2f;
-                if (useRectSample) {
-                    float half = Math.max(12f, rectHalfSize * 4.4f);
+                if (settings.isRectSampling()) {
+                    float half = Math.max(12f, settings.rectHalfSize() * 4.4f);
                     float outer = half + 20f;
                     canvas.drawRect(cx - half, cy - half, cx + half, cy + half, paint);
                     canvas.drawLine(cx - outer, cy, cx - half, cy, paint);
@@ -243,10 +222,11 @@ public class MainActivity extends Activity {
     }
 
     private void applyButtonLayout() {
+        boolean isLeftHand = settings.isLeftHanded();
         int arcGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.START : Gravity.END);
         int cfgGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.END : Gravity.START);
 
-        int r = arcRadiusDp;
+        int r = settings.arcRadiusDp();
         int diag = (int) Math.round(r * COS_45_DEGREES);
         int edgePad = ARC_EDGE_PADDING_DP;
 
@@ -282,8 +262,6 @@ public class MainActivity extends Activity {
     }
 
     private void showConfigDialog() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-
         ScrollView scroll = new ScrollView(this);
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -292,30 +270,28 @@ public class MainActivity extends Activity {
 
         Switch handSwitch = new Switch(this);
         handSwitch.setText("Left-handed mode");
-        handSwitch.setChecked(isLeftHand);
+        handSwitch.setChecked(settings.isLeftHanded());
         handSwitch.setPadding(0, dp(8), 0, dp(12));
         handSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            isLeftHand = checked;
-            prefs.edit().putBoolean(KEY_LEFT_HAND, checked).apply();
+            settings.setLeftHanded(checked);
             applyButtonLayout();
         });
         container.addView(handSwitch);
 
         TextView radiusLabel = new TextView(this);
-        radiusLabel.setText("Arc radius: " + arcRadiusDp + " dp");
+        radiusLabel.setText("Arc radius: " + settings.arcRadiusDp() + " dp");
         radiusLabel.setPadding(0, dp(8), 0, dp(4));
         container.addView(radiusLabel);
 
         SeekBar radiusSeek = new SeekBar(this);
-        radiusSeek.setMax(MAX_ARC_RADIUS_DP - MIN_ARC_RADIUS_DP);
+        radiusSeek.setMax(AppSettings.MAX_ARC_RADIUS_DP - AppSettings.MIN_ARC_RADIUS_DP);
         radiusSeek.setProgress(Math.max(0,
-                Math.min(radiusSeek.getMax(), arcRadiusDp - MIN_ARC_RADIUS_DP)));
+                Math.min(radiusSeek.getMax(), settings.arcRadiusDp() - AppSettings.MIN_ARC_RADIUS_DP)));
         radiusSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                arcRadiusDp = MIN_ARC_RADIUS_DP + progress;
-                radiusLabel.setText("Arc radius: " + arcRadiusDp + " dp");
-                prefs.edit().putInt(KEY_ARC_RADIUS, arcRadiusDp).apply();
+                settings.setArcRadiusDp(AppSettings.MIN_ARC_RADIUS_DP + progress);
+                radiusLabel.setText("Arc radius: " + settings.arcRadiusDp() + " dp");
                 applyButtonLayout();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
@@ -323,33 +299,32 @@ public class MainActivity extends Activity {
         });
         container.addView(radiusSeek);
 
+        boolean average = settings.isRectSampling();
         Switch sampleSwitch = new Switch(this);
         sampleSwitch.setText("Average small rectangle (instead of single point)");
-        sampleSwitch.setChecked(useRectSample);
+        sampleSwitch.setChecked(average);
         sampleSwitch.setPadding(0, dp(16), 0, dp(8));
         container.addView(sampleSwitch);
 
-        // Include the center pixel and the pixels on both sides.
-        int dim = rectHalfSize * 2 + 1;
+        int dim = settings.rectSize();
         TextView rectSizeLabel = new TextView(this);
         rectSizeLabel.setText("Rectangle size: " + dim + "x" + dim + " px");
         rectSizeLabel.setPadding(0, dp(4), 0, dp(4));
-        rectSizeLabel.setEnabled(useRectSample);
+        rectSizeLabel.setEnabled(average);
         container.addView(rectSizeLabel);
 
         SeekBar rectSizeSeek = new SeekBar(this);
-        rectSizeSeek.setMax(MAX_RECT_HALF_SIZE_PX - MIN_RECT_HALF_SIZE_PX);
+        rectSizeSeek.setMax(AppSettings.MAX_RECT_HALF_SIZE_PX - AppSettings.MIN_RECT_HALF_SIZE_PX);
         rectSizeSeek.setProgress(Math.max(0,
-                Math.min(rectSizeSeek.getMax(), rectHalfSize - MIN_RECT_HALF_SIZE_PX)));
-        rectSizeSeek.setEnabled(useRectSample);
+                Math.min(rectSizeSeek.getMax(), settings.rectHalfSize() - AppSettings.MIN_RECT_HALF_SIZE_PX)));
+        rectSizeSeek.setEnabled(average);
         rectSizeSeek.setPadding(0, 0, 0, dp(16));
         rectSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                rectHalfSize = MIN_RECT_HALF_SIZE_PX + progress;
-                int d = rectHalfSize * 2 + 1;
+                settings.setRectHalfSize(AppSettings.MIN_RECT_HALF_SIZE_PX + progress);
+                int d = settings.rectSize();
                 rectSizeLabel.setText("Rectangle size: " + d + "x" + d + " px");
-                prefs.edit().putInt(KEY_RECT_SIZE, rectHalfSize).apply();
                 if (reticle != null) reticle.invalidate();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
@@ -358,8 +333,7 @@ public class MainActivity extends Activity {
         container.addView(rectSizeSeek);
 
         sampleSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            useRectSample = checked;
-            prefs.edit().putBoolean(KEY_RECT_SAMPLE, checked).apply();
+            settings.setRectSampling(checked);
             rectSizeLabel.setEnabled(checked);
             rectSizeSeek.setEnabled(checked);
             if (reticle != null) reticle.invalidate();
@@ -601,7 +575,7 @@ public class MainActivity extends Activity {
         int vRowStride = vPlane.getRowStride();
         int vPixStride = vPlane.getPixelStride();
 
-        int half = useRectSample ? rectHalfSize : 0;
+        int half = settings.sampleHalfSize();
         int rSum = 0, gSum = 0, bSum = 0, count = 0;
 
         for (int py = cy - half; py <= cy + half; py++) {

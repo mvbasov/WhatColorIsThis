@@ -1,0 +1,40 @@
+package net.basov.whatcoloristhis;
+
+import android.content.SharedPreferences;
+
+public final class AppSettingsTest {
+    public static void main(String[] args) {
+        SharedPreferences prefs = new SharedPreferences();
+        AppSettings settings = new AppSettings(prefs);
+        check(!settings.isLeftHanded() && settings.arcRadiusDp() == 148, "Layout defaults");
+        check(!settings.isRectSampling() && settings.sampleHalfSize() == 0
+                && settings.rectSize() == 11, "Sampling defaults");
+        check(prefs.getAll().isEmpty(), "Reading defaults must not write preferences");
+
+        prefs.edit().putBoolean("cfg_left_hand", true).putInt("cfg_arc_radius", 220)
+                .putBoolean("cfg_rect_sample", true).putInt("cfg_rect_size", 20)
+                .putString("color_history", "-1").apply();
+        settings = new AppSettings(prefs);
+        check(settings.isLeftHanded() && settings.arcRadiusDp() == 220, "Existing layout");
+        check(settings.sampleHalfSize() == 20 && settings.rectSize() == 41, "Existing sample");
+
+        settings.setLeftHanded(false);
+        settings.setArcRadiusDp(100);
+        settings.setRectHalfSize(2);
+        check(settings.rectSize() == 5 && settings.sampleHalfSize() == 2, "Minimum sample");
+        settings.setRectSampling(false);
+        check(settings.sampleHalfSize() == 0, "Point sampling");
+
+        AppSettings restored = new AppSettings(prefs);
+        check(!restored.isLeftHanded() && restored.arcRadiusDp() == 100, "Saved layout");
+        check(!restored.isRectSampling() && restored.rectHalfSize() == 2, "Saved sample");
+        restored.setRectSampling(true);
+        check(restored.sampleHalfSize() == 2, "Restore rectangle size after point sampling");
+        check("-1".equals(new ColorHistory(prefs).storedValue()), "Keep history intact");
+        System.out.println("App settings tests passed.");
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}
