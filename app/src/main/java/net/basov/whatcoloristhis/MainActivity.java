@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
 
     private TextureView textureView;
     private View reticle;
+    private LinearLayout infoPill;
     private View colorSwatch;
     private TextView hexLabel;
     private ImageButton historyButton;
@@ -111,7 +112,7 @@ public class MainActivity extends Activity {
     private boolean isResumed = false;
     private boolean isOpeningCamera = false;
     private boolean permissionRequested = false;
-    private int currentColor = Color.BLACK;
+    private Integer displayedColor;
     private long lastSampleTime = 0;
 
     @Override
@@ -169,7 +170,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
-        LinearLayout infoPill = new LinearLayout(this);
+        infoPill = new LinearLayout(this);
         infoPill.setOrientation(LinearLayout.HORIZONTAL);
         infoPill.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable pillBg = new GradientDrawable();
@@ -177,16 +178,16 @@ public class MainActivity extends Activity {
         pillBg.setCornerRadius(dp(16));
         infoPill.setBackground(pillBg);
         infoPill.setPadding(dp(14), dp(10), dp(18), dp(10));
-        infoPill.setOnClickListener(v -> copyColorToClipboard(currentColor));
+        infoPill.setOnClickListener(v -> {
+            if (displayedColor != null) copyColorToClipboard(displayedColor);
+        });
 
         colorSwatch = new View(this);
-        colorSwatch.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(dp(44), dp(44));
         swatchLp.setMarginEnd(dp(14));
         infoPill.addView(colorSwatch, swatchLp);
 
         hexLabel = new TextView(this);
-        hexLabel.setText("#000000\nRGB(0, 0, 0)");
         hexLabel.setTextColor(Color.WHITE);
         hexLabel.setTextSize(16f);
         hexLabel.setTypeface(Typeface.MONOSPACE);
@@ -215,6 +216,7 @@ public class MainActivity extends Activity {
         configButton.setOnClickListener(v -> showConfigDialog());
         root.addView(configButton);
 
+        clearDisplayedColor();
         applyButtonLayout();
         setContentView(root);
     }
@@ -408,6 +410,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         isResumed = false;
+        clearDisplayedColor();
         closeCamera();
         stopBackgroundThread();
         super.onPause();
@@ -524,6 +527,14 @@ public class MainActivity extends Activity {
         } catch (CameraAccessException ignored) {}
     }
 
+    private void clearDisplayedColor() {
+        displayedColor = null;
+        infoPill.setEnabled(false);
+        captureButton.setEnabled(false);
+        colorSwatch.setBackgroundColor(Color.TRANSPARENT);
+        hexLabel.setText("Waiting for camera…");
+    }
+
     private final ImageReader.OnImageAvailableListener onImageAvailable = reader -> {
         Image image = reader.acquireLatestImage();
         if (image == null) return;
@@ -533,14 +544,17 @@ public class MainActivity extends Activity {
             lastSampleTime = now;
 
             int color = sampleCenterYuvColor(image);
-            currentColor = color;
             final String hex = String.format("#%06X", (0xFFFFFF & color));
             final String rgb = String.format("RGB(%d, %d, %d)",
                     Color.red(color), Color.green(color), Color.blue(color));
 
             runOnUiThread(() -> {
+                if (!isResumed || reader != imageReader) return;
+                displayedColor = color;
                 colorSwatch.setBackgroundColor(color);
                 hexLabel.setText(hex + "\n" + rgb);
+                infoPill.setEnabled(true);
+                captureButton.setEnabled(true);
             });
         } finally {
             image.close();
@@ -632,14 +646,16 @@ public class MainActivity extends Activity {
     }
 
     private void captureCurrentColor() {
+        if (displayedColor == null) return;
+        final int color = displayedColor;
         List<ColorEntry> history = loadHistory();
         long now = System.currentTimeMillis();
-        history.add(0, new ColorEntry(currentColor, formatTimestamp(now), now));
+        history.add(0, new ColorEntry(color, formatTimestamp(now), now));
         if (history.size() > MAX_HISTORY) {
             history = new ArrayList<>(history.subList(0, MAX_HISTORY));
         }
         saveHistory(history);
-        String hex = String.format("#%06X", (0xFFFFFF & currentColor));
+        String hex = String.format("#%06X", (0xFFFFFF & color));
         Toast.makeText(this, "Captured " + hex, Toast.LENGTH_SHORT).show();
     }
 
