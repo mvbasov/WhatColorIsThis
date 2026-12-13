@@ -109,7 +109,8 @@ public class MainActivity extends Activity {
     private HandlerThread bgThread;
     private Handler bgHandler;
 
-    private boolean isFlashOn = false;
+    private boolean hasFlash;
+    private boolean isFlashOn;
     private boolean isResumed = false;
     private boolean isOpeningCamera = false;
     private boolean permissionRequested = false;
@@ -217,7 +218,7 @@ public class MainActivity extends Activity {
         configButton.setOnClickListener(v -> showConfigDialog());
         root.addView(configButton);
 
-        clearDisplayedColor();
+        resetPreviewUi();
         applyButtonLayout();
         setContentView(root);
     }
@@ -411,7 +412,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         isResumed = false;
-        clearDisplayedColor();
+        resetPreviewUi();
         closeCamera();
         stopBackgroundThread();
         super.onPause();
@@ -460,6 +461,7 @@ public class MainActivity extends Activity {
                 Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
                 if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
                     backCameraId = id;
+                    hasFlash = Boolean.TRUE.equals(chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
                     break;
                 }
             }
@@ -485,13 +487,15 @@ public class MainActivity extends Activity {
                 public void onDisconnected(CameraDevice camera) {
                     isOpeningCamera = false;
                     camera.close();
-                    if (cameraDevice == camera) cameraDevice = null;
+                    runOnUiThread(() -> {
+                        if (cameraDevice != camera) return;
+                        cameraDevice = null;
+                        resetPreviewUi();
+                    });
                 }
                 @Override
                 public void onError(CameraDevice camera, int error) {
-                    isOpeningCamera = false;
-                    camera.close();
-                    if (cameraDevice == camera) cameraDevice = null;
+                    onDisconnected(camera);
                 }
             }, bgHandler);
         } catch (CameraAccessException | SecurityException e) {
@@ -528,8 +532,11 @@ public class MainActivity extends Activity {
         } catch (CameraAccessException ignored) {}
     }
 
-    private void clearDisplayedColor() {
+    private void resetPreviewUi() {
         displayedColor = null;
+        flashButton.setVisibility(View.GONE);
+        isFlashOn = false;
+        flashButton.setImageResource(R.drawable.ic_flash_off);
         infoPill.setEnabled(false);
         captureButton.setEnabled(false);
         colorSwatch.setBackgroundColor(Color.TRANSPARENT);
@@ -550,7 +557,8 @@ public class MainActivity extends Activity {
                     Color.red(color), Color.green(color), Color.blue(color));
 
             runOnUiThread(() -> {
-                if (!isResumed || reader != imageReader) return;
+                if (!isResumed || cameraDevice == null || reader != imageReader) return;
+                if (displayedColor == null && hasFlash) flashButton.setVisibility(View.VISIBLE);
                 displayedColor = color;
                 colorSwatch.setBackgroundColor(color);
                 hexLabel.setText(hex + "\n" + rgb);
@@ -611,14 +619,16 @@ public class MainActivity extends Activity {
     }
 
     private void toggleFlash() {
-        if (previewBuilder == null || captureSession == null) return;
-        isFlashOn = !isFlashOn;
-        previewBuilder.set(CaptureRequest.FLASH_MODE,
-                isFlashOn ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+        if (!hasFlash || cameraDevice == null || previewBuilder == null || captureSession == null) return;
+        int mode = isFlashOn ? CaptureRequest.FLASH_MODE_OFF : CaptureRequest.FLASH_MODE_TORCH;
         try {
+            previewBuilder.set(CaptureRequest.FLASH_MODE, mode);
             captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+            isFlashOn = !isFlashOn;
             flashButton.setImageResource(isFlashOn ? R.drawable.ic_flash_on : R.drawable.ic_flash_off);
-        } catch (CameraAccessException ignored) {}
+        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
+            Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void copyColorToClipboard(int color) {
