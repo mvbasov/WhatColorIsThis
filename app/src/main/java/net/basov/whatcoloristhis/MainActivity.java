@@ -15,14 +15,10 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.TextureView;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.ImageButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Button;
-import android.widget.EditText;
-import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
@@ -33,7 +29,6 @@ import net.basov.whatcoloristhis.ColorHistory.ColorEntry;
 
 import org.json.JSONException;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
@@ -363,7 +358,7 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show();
     }
 
-    private void copyColorToClipboard(int color) {
+    void copyColorToClipboard(int color) {
         String hex = String.format("#%06X", (0xFFFFFF & color));
         String rgb = String.format("RGB(%d, %d, %d)",
                 Color.red(color), Color.green(color), Color.blue(color));
@@ -390,236 +385,13 @@ public class MainActivity extends Activity {
         try {
             return ColorHistory.parseStored(stored);
         } catch (JSONException | IllegalArgumentException e) {
-            showHistoryReadError(String.valueOf(stored));
+            HistoryDialog.showReadError(this, historyStore, String.valueOf(stored));
             return null;
         }
     }
 
-    private void showHistoryReadError(String raw) {
-        new AlertDialog.Builder(this)
-                .setTitle("Cannot read color history")
-                .setMessage("Your saved data is unchanged. Copy it and paste it into a file "
-                        + "before resetting history.")
-                .setPositiveButton("Copy data", (dialog, which) -> {
-                    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Saved color history", raw));
-                })
-                .setNegativeButton("Cancel", null)
-                .setNeutralButton("Reset…", (dialog, which) -> new AlertDialog.Builder(this)
-                        .setTitle("Reset color history?")
-                        .setMessage("This permanently deletes all saved colors.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Reset", (confirm, action) ->
-                                historyStore.reset())
-                        .show())
-                .show();
-    }
-
-    private void exportHistoryToClipboard(List<ColorEntry> history) {
-        if (history.isEmpty()) {
-            Toast.makeText(this, "History is empty", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String json = ColorHistory.toJson(history);
-        ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        cb.setPrimaryClip(ClipData.newPlainText("ColorHistoryJSON", json));
-        Toast.makeText(this, "Exported " + history.size() + " colors to clipboard", Toast.LENGTH_SHORT).show();
-    }
-
-    private void importHistoryFromClipboard(List<ColorEntry> history, Runnable onImported) {
-        ClipboardManager cb = getSystemService(ClipboardManager.class);
-        ClipData clip = cb == null ? null : cb.getPrimaryClip();
-        if (clip == null || clip.getItemCount() == 0) {
-            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        CharSequence text = clip.getItemAt(0).coerceToText(this);
-        if (text == null) {
-            Toast.makeText(this, "Clipboard has no text", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        List<ColorEntry> imported;
-        try {
-            imported = ColorHistory.fromJson(text.toString().trim());
-        } catch (JSONException | IllegalArgumentException e) {
-            Toast.makeText(this, "Invalid color history in clipboard", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (imported.isEmpty()) {
-            Toast.makeText(this, "No colors found in JSON", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        int replaceCount = Math.min(ColorHistory.LIMIT, imported.size());
-        int mergeCount = Math.min(Math.max(0, ColorHistory.LIMIT - history.size()), imported.size());
-        String message = "Clipboard entries: " + imported.size() + "\nHistory limit: " + ColorHistory.LIMIT;
-        AlertDialog.Builder prompt = new AlertDialog.Builder(this)
-                .setTitle("Import colors?")
-                .setNegativeButton("Cancel", null);
-
-        if (history.isEmpty()) {
-            message += "\n\nImport the first " + replaceCount + " entries.";
-            prompt.setPositiveButton("Import", (d, w) ->
-                    applyImport(history, imported, replaceCount, false, onImported));
-        } else {
-            if (mergeCount > 0) {
-                message += "\n\nMerge adds the first " + mergeCount + " and keeps all saved colors.";
-                prompt.setPositiveButton("Merge", (d, w) ->
-                        applyImport(history, imported, mergeCount, false, onImported));
-            } else {
-                message += "\n\nHistory is full. Remove entries before merging.";
-            }
-            message += "\n\nReplace deletes all " + history.size()
-                    + " saved entries and imports the first " + replaceCount + ".";
-            prompt.setNeutralButton("Replace", (d, w) ->
-                    applyImport(history, imported, replaceCount, true, onImported));
-        }
-        prompt.setMessage(message).show();
-    }
-
-    private void applyImport(List<ColorEntry> history, List<ColorEntry> imported, int count,
-                             boolean replace, Runnable onImported) {
-        if (replace) history.clear();
-        history.addAll(0, imported.subList(0, count));
-        historyStore.save(history);
-        onImported.run();
-        Toast.makeText(this, "Colors imported: " + count, Toast.LENGTH_SHORT).show();
-    }
-
     private void showHistoryDialog() {
         List<ColorEntry> history = loadHistory();
-        if (history == null) return;
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout actionBar = new LinearLayout(this);
-        actionBar.setOrientation(LinearLayout.HORIZONTAL);
-        actionBar.setPadding(dp(12), dp(8), dp(12), dp(4));
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-
-        Button exportBtn = new Button(this);
-        exportBtn.setText("Export JSON");
-        actionBar.addView(exportBtn, btnLp);
-
-        Button importBtn = new Button(this);
-        importBtn.setText("Import JSON");
-        actionBar.addView(importBtn, btnLp);
-        root.addView(actionBar);
-
-        ListView listView = new ListView(this);
-        ArrayAdapter<ColorEntry> adapter = new ArrayAdapter<ColorEntry>(this, 0, history) {
-            @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
-                LinearLayout row = new LinearLayout(getContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(16), dp(10), dp(16), dp(10));
-
-                ColorEntry entry = getItem(position);
-
-                View swatch = new View(getContext());
-                swatch.setBackgroundColor(entry.color);
-                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(40), dp(40));
-                sLp.setMarginEnd(dp(12));
-                row.addView(swatch, sLp);
-
-                LinearLayout textCol = new LinearLayout(getContext());
-                textCol.setOrientation(LinearLayout.VERTICAL);
-
-                TextView nameTv = new TextView(getContext());
-                nameTv.setText(entry.name);
-                nameTv.setTypeface(Typeface.DEFAULT_BOLD);
-                nameTv.setTextSize(15f);
-                textCol.addView(nameTv);
-
-                TextView metaTv = new TextView(getContext());
-                String hex = String.format("#%06X", (0xFFFFFF & entry.color));
-                String rgb = String.format("RGB(%d, %d, %d)",
-                        Color.red(entry.color), Color.green(entry.color), Color.blue(entry.color));
-                metaTv.setText(hex + "  " + rgb + "\n" + ColorHistory.formatTimestamp(entry.timestamp));
-                metaTv.setTypeface(Typeface.MONOSPACE);
-                metaTv.setTextSize(12f);
-                textCol.addView(metaTv);
-
-                row.addView(textCol);
-                return row;
-            }
-        };
-        listView.setAdapter(adapter);
-        root.addView(listView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Captured Colors (" + history.size() + ")")
-                .setView(root)
-                .setNegativeButton("Close", null)
-                .setNeutralButton("Clear", (d, w) -> {
-                    historyStore.save(new ArrayList<>());
-                    Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show();
-                })
-                .create();
-
-        exportBtn.setOnClickListener(v -> exportHistoryToClipboard(history));
-        Runnable refreshHistory = () -> {
-            adapter.notifyDataSetChanged();
-            dialog.setTitle("Captured Colors (" + history.size() + ")");
-        };
-        importBtn.setOnClickListener(v -> importHistoryFromClipboard(history, refreshHistory));
-
-        listView.setOnItemClickListener((parent, view, position, id) -> {
-            copyColorToClipboard(history.get(position).color);
-            dialog.dismiss();
-        });
-
-        listView.setOnItemLongClickListener((parent, view, position, id) -> {
-            ColorEntry entry = history.get(position);
-            String hex = String.format("#%06X", (0xFFFFFF & entry.color));
-            String[] actions = {"Edit (HSL / RGB)", "Rename", "Delete"};
-            new AlertDialog.Builder(this)
-                    .setTitle(entry.name + " (" + hex + ")")
-                    .setItems(actions, (d, which) -> {
-                        if (which == 0) {
-                            new ColorEditorDialog(this).show(entry, history, historyStore, refreshHistory);
-                        } else if (which == 1) {
-                            EditText input = new EditText(this);
-                            input.setText(entry.name);
-                            input.setSelection(entry.name.length());
-                            new AlertDialog.Builder(this)
-                                    .setTitle("Rename Color")
-                                    .setView(input)
-                                    .setPositiveButton("Save", (d2, w2) -> {
-                                        String newName = input.getText().toString().trim();
-                                        long now = System.currentTimeMillis();
-                                        entry.name = newName.isEmpty() ? ColorHistory.formatTimestamp(now) : newName;
-                                        entry.timestamp = now;
-                                        historyStore.save(history);
-                                        adapter.notifyDataSetChanged();
-                                    })
-                                    .setNegativeButton("Cancel", null)
-                                    .show();
-                        } else if (which == 2) {
-                            new AlertDialog.Builder(this)
-                                    .setTitle("Delete Color")
-                                    .setMessage("Remove \"" + entry.name + "\" (" + hex + ") from history?")
-                                    .setPositiveButton("Delete", (d2, w2) -> {
-                                        history.remove(position);
-                                        historyStore.save(history);
-                                        adapter.notifyDataSetChanged();
-                                        Toast.makeText(this, "Deleted " + hex, Toast.LENGTH_SHORT).show();
-                                        dialog.setTitle("Captured Colors (" + history.size() + ")");
-                                    })
-                                    .setNegativeButton("Cancel", null)
-                                    .show();
-                        }
-                    })
-                    .show();
-            return true;
-        });
-
-        dialog.show();
+        if (history != null) new HistoryDialog(this, historyStore, history).show();
     }
 }
