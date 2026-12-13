@@ -62,7 +62,7 @@ final class ColorHistory {
     }
 
     void save(List<ColorEntry> history) {
-        prefs.edit().putString(KEY_HISTORY, toJson(history)).apply();
+        prefs.edit().putString(KEY_HISTORY, toJsonArray(history, false).toString()).apply();
     }
 
     void reset() {
@@ -74,22 +74,26 @@ final class ColorHistory {
         if (history.size() > LIMIT) history.subList(LIMIT, history.size()).clear();
     }
 
-    static String toJson(List<ColorEntry> history) {
+    private static JSONArray toJsonArray(List<ColorEntry> history, boolean forExport) {
         JSONArray arr = new JSONArray();
         for (ColorEntry e : history) {
             try {
                 JSONObject obj = new JSONObject();
                 obj.put("name", e.name);
                 obj.put("hex", ColorUtils.hex(e.color));
-                JSONArray rgb = new JSONArray();
-                rgb.put(Color.red(e.color));
-                rgb.put(Color.green(e.color));
-                rgb.put(Color.blue(e.color));
-                obj.put("rgb", rgb);
+                if (forExport) {
+                    obj.put("rgb", new JSONArray().put(Color.red(e.color))
+                            .put(Color.green(e.color)).put(Color.blue(e.color)));
+                }
                 obj.put("timestamp", e.timestamp);
                 arr.put(obj);
             } catch (JSONException ignored) {}
         }
+        return arr;
+    }
+
+    static String toJson(List<ColorEntry> history) {
+        JSONArray arr = toJsonArray(history, true);
         try {
             return arr.toString(2);
         } catch (JSONException e) {

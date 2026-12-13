@@ -13,6 +13,7 @@ public final class ColorHistoryTest {
     public static void main(String[] args) throws JSONException {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         checkExport();
+        checkCompactStorage();
         checkLegacyFormats();
         checkInvalidHistory();
         checkLimitAndReset();
@@ -41,6 +42,27 @@ public final class ColorHistoryTest {
                 && entries.get(0).color == 0xff04abcd && entries.get(0).timestamp == time
                 && entries.get(1).name.equals("Duplicate") && entries.get(1).color == 0xff04abcd,
                 "Round trip, escaping and duplicate order");
+    }
+
+    private static void checkCompactStorage() throws JSONException {
+        SharedPreferences prefs = new SharedPreferences();
+        ColorHistory store = new ColorHistory(prefs);
+        String old = ColorHistory.toJson(List.of(
+                new ColorEntry(0xff00000a, "Blue \"夜\"\nline", 1700000000123L),
+                new ColorEntry(0xff00000a, "Duplicate", 0)));
+        prefs.edit().putString("color_history", old).apply();
+        List<ColorEntry> entries = ColorHistory.parseStored(store.storedValue());
+        check(old.equals(store.storedValue()), "Reading must not rewrite saved history");
+        store.save(entries);
+        String saved = (String) store.storedValue();
+        JSONArray array = new JSONArray(saved);
+        check(saved.equals(array.toString()), "Compact preference JSON");
+        check(!array.getJSONObject(0).has("rgb") && !array.getJSONObject(1).has("rgb"),
+                "RGB is only needed for export");
+        check(old.equals(ColorHistory.toJson(ColorHistory.parseStored(saved))),
+                "Preserve export after saving and reloading");
+        store.save(List.of());
+        check("[]".equals(store.storedValue()), "Save empty history");
     }
 
     private static void checkLegacyFormats() throws JSONException {
