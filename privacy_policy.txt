@@ -1,16 +1,31 @@
-Welcome to the What Color Is This Policy
+What color is this? — Privacy policy
 
-Personal data:
-The app does not collect any personnal information.
+The app processes camera images on your device. It does not send images,
+saved colors, or settings to the developer or any external service.
+The app has no internet permission.
 
-Camera usage:
-The camera is only used for picking a color:
-the color is extracted from the pixels at the
-center of the camera preview.
+Camera
 
-If you have a doubt about what the app is doing, feel
-free to browse the code source: the app is 100% open source
-and has nothing to hide =)
+The app uses the rear camera to show a live preview and measure the color
+at the center of the image. Capture saves the color value. The app does
+not save photos or videos.
 
-https://github.com/tvbarthel/WhatColorIsThis
+Local storage
 
+The app stores your settings and up to 50 colors in its private storage.
+Each saved color includes a name and a timestamp. You can delete individual
+colors or tap Clear in the history dialog to remove all saved colors.
+
+Clipboard
+
+When you tap the color readout or a saved color, the app copies the HEX
+and RGB values to the system clipboard. Export JSON copies the entire
+history, including names and timestamps. The app reads the clipboard when
+you tap Import JSON.
+
+Clearing history does not remove copies from the clipboard or files
+where you pasted an export.
+
+Source code
+
+https://github.com/mvbasov/WhatColorIsThis

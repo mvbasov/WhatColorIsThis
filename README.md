@@ -1,54 +1,83 @@
-# What color is this? (`net.basov.whatcoloristhis`)
+# What color is this?
 
-A modern, zero-dependency Android inspired by the project [tvbarthel/CameraColorPicker](https://github.com/tvbarthel/CameraColorPicker).
+Point the rear camera at a color to see its HEX and RGB values. Tap the
+readout to copy both values, or tap **Capture** to save the color.
 
-## Why This Fork Exists
+[Download a signed APK](https://github.com/mvbasov/WhatColorIsThis/releases) · [Privacy policy](privacy_policy.txt)
 
-The original **CameraColorPicker** is a genuinely useful, lightweight utility for sampling real-world colors with a phone camera. However, the upstream repository has not been updated in roughly 10 years—relying on the deprecated Camera1 API, legacy support libraries, and obsolete build tooling. Because of this lack of maintenance and incompatibility with modern Android SDK requirements, it was removed from F-Droid.
+The app requires Android 7.0 (API 24) or later and a rear camera.
+It uses Android Camera2 and has no third-party runtime dependencies.
+The project was inspired by [CameraColorPicker](https://github.com/tvbarthel/CameraColorPicker).
 
-This prpject rewrites the app from the ground up for modern Android (**API 24–35**, Camera2 API, zero third-party/AndroidX dependencies) so it continues to work cleanly on current devices.
+## Sampling and controls
 
-> **Note on distribution:** This fork is not intended to be published on F-Droid at this time. Signed release APKs are built automatically via GitHub Actions and attached to tagged [GitHub Releases](../../releases).
+- Center the crosshair on the color you want to sample.
+- In settings, choose a single pixel or average a square from 5 × 5 to
+  41 × 41 pixels in the camera image.
+- Switch to left-handed mode to mirror the controls. Adjust the radius
+  of the button arc from 100 to 220 dp.
 
-## Features
+## Color history
 
-- **Zero external dependencies:** Pure Android Framework (`Activity`, `Camera2`, `TextureView`, `org.json`, XML VectorDrawables).
-- **One-handed thumb-arc UI:** Capture, History, and Flash controls arranged in a customizable arc, with a Config button in the opposite corner.
-- **Configurable sampling:** Choose between single-pixel point sampling or an adjustable center rectangle average (`5x5` to `41x41` px).
-- **Color history & editor:**
-  - Tap any saved color to copy HEX/RGB to the clipboard.
-  - Long-press to **Edit (HSL / RGB)** with synchronized sliders, **Rename** (defaults to capture timestamp), or **Delete**.
-  - **Save** changes in place or **Save as New** with a different name.
-  - **Export / Import JSON** directly via the clipboard.
-- **Configurable ergonomics:** Left-handed / right-handed mirroring and adjustable arc radius.
+History holds up to 50 colors. Saving a new color when history is full
+removes the oldest entry. The default name is the capture date and time.
 
-## Building Locally (Docker / Alpine)
+- Tap a saved color to copy its HEX and RGB values.
+- Press and hold a color to edit, rename, or delete it.
+- In the editor, adjust the RGB or HSL sliders. Hue presets run from
+  0° to 330° in 30° steps. Separate buttons set saturation or lightness to 50%.
+- Tap **Save** to update the entry or **Save as New** to keep both versions.
 
-The project includes an Alpine-based headless Android SDK `Dockerfile` :
+**Import JSON replaces your history immediately.** It reads the clipboard
+and keeps up to the first 50 imported colors. To keep a backup, tap
+**Export JSON** and paste the result into a file before you copy the
+new JSON to the clipboard.
+
+## Build a signed APK locally
+
+Run these commands from the repository root with Docker installed.
+The image includes JDK 17, Gradle, and Android SDK 35.
 
 ```bash
-# 1. Build the Alpine Android SDK builder image
-docker build -t alpine-android-builder .
+docker build -t alpine-android-builder - < Dockerfile
+```
 
-# 2. Build the signed release APK using your current UID/GID
+For an update, place the original signing keystore in the repository root
+as `release.keystore`. If the file is missing, the container generates a
+new key. Keep a private backup of the keystore and its credentials.
+
+Create a local `.env` file. Replace the example values with your credentials.
+For a new keystore, use the same password for both entries.
+
+```dotenv
+KEYSTORE_PASSWORD=your-keystore-password
+KEY_PASSWORD=your-key-password
+KEY_ALIAS=release_key
+```
+
+```bash
 docker run --rm \
   -u "$(id -u):$(id -g)" \
   -v "$(pwd):/workspace" \
+  --env-file .env \
   alpine-android-builder
 ```
 
-The signed APK is output to:
-`app/build/outputs/apk/release/WhatColorIsThis-v<version>-release.apk`
+The signed APK is in `app/build/outputs/apk/release/`.
+The version name and code are in [app/build.gradle](app/build.gradle).
 
-## Automated GitHub Releases
+## Publish a GitHub release
 
-Pushing any tag matching `v*` (for example `git tag v2.8.0 && git push origin v2.8.0`) triggers `.github/workflows/release.yml`, which builds the signed release APK inside the Alpine Docker image and publishes it as a GitHub Release asset.
+Configure these GitHub Actions repository secrets for the
+[release workflow](.github/workflows/release.yml).
 
-Configure the following **Repository Secrets** (matching the signing setup used in `mvbasov/Retrace`):
-
-| Secret | Description |
+| Secret | Value |
 |---|---|
-| `KEYSTORE_BASE64` | Base64-encoded contents of `release.keystore` (`base64 -w 0 release.keystore`) |
+| `KEYSTORE_BASE64` | Base64-encoded keystore. On Linux, use `base64 -w 0 release.keystore`. |
 | `KEYSTORE_PASSWORD` | Keystore password |
 | `KEY_ALIAS` | Signing key alias |
 | `KEY_PASSWORD` | Signing key password |
+
+Push a tag matching `v*` to build the signed APK and attach it to a GitHub
+release. To build an APK without publishing a release, run the workflow
+manually on a branch and download the build artifact.
