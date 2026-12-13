@@ -46,7 +46,8 @@ public class MainActivity extends Activity {
     private ImageButton configButton;
 
     private boolean permissionRequested = false;
-    private Integer displayedColor;
+    // Camera samples are opaque, so transparent means no sample yet.
+    private int displayedColor;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,7 +81,7 @@ public class MainActivity extends Activity {
         infoPill.setBackground(pillBg);
         infoPill.setPadding(dp(14), dp(10), dp(18), dp(10));
         infoPill.setOnClickListener(v -> {
-            if (displayedColor != null) copyColorToClipboard(displayedColor);
+            if (displayedColor != Color.TRANSPARENT) copyColorToClipboard(displayedColor);
             else camera.tryOpen();
         });
 
@@ -216,7 +217,7 @@ public class MainActivity extends Activity {
     }
 
     void resetPreviewUi() {
-        displayedColor = null;
+        displayedColor = Color.TRANSPARENT;
         flashButton.setVisibility(View.GONE);
         showFlashState(false);
         infoPill.setEnabled(false);
@@ -230,13 +231,16 @@ public class MainActivity extends Activity {
         infoPill.setEnabled(true);
     }
 
-    void showSample(int color, String readout, boolean hasFlash) {
-        if (displayedColor == null && hasFlash) flashButton.setVisibility(View.VISIBLE);
+    void showSample(int color, boolean hasFlash) {
+        if (color == displayedColor) return;
+        if (displayedColor == Color.TRANSPARENT) {
+            if (hasFlash) flashButton.setVisibility(View.VISIBLE);
+            infoPill.setEnabled(true);
+            captureButton.setEnabled(true);
+        }
         displayedColor = color;
         colorSwatch.setBackgroundColor(color);
-        hexLabel.setText(readout);
-        infoPill.setEnabled(true);
-        captureButton.setEnabled(true);
+        hexLabel.setText(ColorUtils.hex(color) + "\n" + ColorUtils.rgb(color));
     }
 
     void showFlashState(boolean enabled) {
@@ -248,23 +252,22 @@ public class MainActivity extends Activity {
     }
 
     void copyColorToClipboard(int color) {
-        String hex = String.format("#%06X", (0xFFFFFF & color));
-        String rgb = String.format("RGB(%d, %d, %d)",
-                Color.red(color), Color.green(color), Color.blue(color));
+        String hex = ColorUtils.hex(color);
+        String rgb = ColorUtils.rgb(color);
         ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         cb.setPrimaryClip(ClipData.newPlainText("Color", hex + " " + rgb));
         Toast.makeText(this, "Copied " + hex, Toast.LENGTH_SHORT).show();
     }
 
     private void captureCurrentColor() {
-        if (displayedColor == null) return;
+        if (displayedColor == Color.TRANSPARENT) return;
         final int color = displayedColor;
         List<ColorEntry> history = loadHistory();
         if (history == null) return;
         long now = System.currentTimeMillis();
         ColorHistory.prepend(history, new ColorEntry(color, ColorHistory.formatTimestamp(now), now));
         historyStore.save(history);
-        String hex = String.format("#%06X", (0xFFFFFF & color));
+        String hex = ColorUtils.hex(color);
         Toast.makeText(this, "Captured " + hex, Toast.LENGTH_SHORT).show();
     }
 

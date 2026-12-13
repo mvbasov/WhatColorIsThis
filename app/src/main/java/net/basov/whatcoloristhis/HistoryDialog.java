@@ -3,7 +3,6 @@ package net.basov.whatcoloristhis;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -123,9 +122,8 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
         textCol.addView(nameTv);
 
         TextView metaTv = new TextView(getContext());
-        String hex = String.format("#%06X", (0xFFFFFF & entry.color));
-        String rgb = String.format("RGB(%d, %d, %d)",
-                Color.red(entry.color), Color.green(entry.color), Color.blue(entry.color));
+        String hex = ColorUtils.hex(entry.color);
+        String rgb = ColorUtils.rgb(entry.color);
         metaTv.setText(hex + "  " + rgb + "\n" + ColorHistory.formatTimestamp(entry.timestamp));
         metaTv.setTypeface(Typeface.MONOSPACE);
         metaTv.setTextSize(12f);
@@ -137,7 +135,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
 
     private void showActions(int position) {
         ColorEntry entry = history.get(position);
-        String hex = String.format("#%06X", 0xFFFFFF & entry.color);
+        String hex = ColorUtils.hex(entry.color);
         String[] actions = {"Edit (HSL / RGB)", "Rename", "Delete"};
         new AlertDialog.Builder(activity)
                 .setTitle(entry.name + " (" + hex + ")")

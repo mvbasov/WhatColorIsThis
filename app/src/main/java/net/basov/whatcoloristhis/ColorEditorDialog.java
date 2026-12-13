@@ -220,8 +220,8 @@ final class ColorEditorDialog implements SeekBar.OnSeekBarChangeListener {
         int hi = hSeek.getProgress(), si = sSeek.getProgress(), li = lSeek.getProgress();
 
         previewSwatch.setBackgroundColor(c);
-        String hex = String.format("#%06X", (0xFFFFFF & c));
-        previewText.setText(hex + "\nRGB(" + r + ", " + g + ", " + b + ")\nHSL(" + hi + "°, " + si + "%, " + li + "%)");
+        String hex = ColorUtils.hex(c);
+        previewText.setText(hex + "\n" + ColorUtils.rgb(c) + "\nHSL(" + hi + "°, " + si + "%, " + li + "%)");
 
         rLbl.setText("R: " + r);
         gLbl.setText("G: " + g);

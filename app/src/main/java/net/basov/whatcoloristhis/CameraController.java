@@ -2,7 +2,6 @@ package net.basov.whatcoloristhis;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.ImageFormat;
 import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
@@ -240,13 +239,10 @@ final class CameraController implements TextureView.SurfaceTextureListener,
             lastSampleTime = now;
 
             int color = ColorSampler.sampleCenter(image, settings.sampleHalfSize());
-            final String hex = String.format("#%06X", (0xFFFFFF & color));
-            final String rgb = String.format("RGB(%d, %d, %d)",
-                    Color.red(color), Color.green(color), Color.blue(color));
 
             activity.runOnUiThread(() -> {
                 if (!isResumed || cameraDevice == null || reader != imageReader) return;
-                activity.showSample(color, hex + "\n" + rgb, hasFlash);
+                activity.showSample(color, hasFlash);
             });
         } finally {
             image.close();

@@ -18,6 +18,7 @@ trap 'rm -rf "$out"' EXIT
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp "$jar" -d "$out" \
   tests/stubs/android/content/SharedPreferences.java \
   tests/stubs/android/graphics/Color.java \
+  app/src/main/java/net/basov/whatcoloristhis/ColorUtils.java \
   app/src/main/java/net/basov/whatcoloristhis/ColorHistory.java \
   app/src/main/java/net/basov/whatcoloristhis/AppSettings.java \
   tests/ColorHistoryTest.java tests/AppSettingsTest.java

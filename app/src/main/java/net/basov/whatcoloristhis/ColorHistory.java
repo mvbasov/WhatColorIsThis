@@ -80,7 +80,7 @@ final class ColorHistory {
             try {
                 JSONObject obj = new JSONObject();
                 obj.put("name", e.name);
-                obj.put("hex", String.format("#%06X", (0xFFFFFF & e.color)));
+                obj.put("hex", ColorUtils.hex(e.color));
                 JSONArray rgb = new JSONArray();
                 rgb.put(Color.red(e.color));
                 rgb.put(Color.green(e.color));
