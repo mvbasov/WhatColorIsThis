@@ -116,8 +116,18 @@ image. The test runs offline with in-memory preferences and a test version
 of Android's color functions. These files stay outside the APK. The release
 workflow runs both test suites before it reads the signing key.
 
-For a local JDK, set `ANDROID_JSON_JAR` to the absolute path of the JAR
-specified in the Dockerfile and run `./test_history.sh --local`.
+With JDK 17 or newer, run `./test_history.sh --local`. Set
+`ANDROID_JSON_JAR` to the absolute path of the JAR specified in the
+Dockerfile. If unset or empty, the script looks for
+`~/.local/share/WhatColorIsThis/android-json.jar` and then
+`/opt/android-json.jar`. To copy the JAR from the builder once, run
+
+```sh
+mkdir -p "$HOME/.local/share/WhatColorIsThis"
+cid=$(docker create alpine-android-builder) &&
+  docker cp "$cid:/opt/android-json.jar" "$HOME/.local/share/WhatColorIsThis/"
+docker rm "$cid"
+```
 
 ## Publish a GitHub release
 
