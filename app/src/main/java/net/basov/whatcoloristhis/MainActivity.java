@@ -770,35 +770,65 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Exported " + history.size() + " colors to clipboard", Toast.LENGTH_SHORT).show();
     }
 
-    private boolean importHistoryFromClipboard(List<ColorEntry> target) {
-        ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cb == null || !cb.hasPrimaryClip() || cb.getPrimaryClip().getItemCount() == 0) {
+    private void importHistoryFromClipboard(List<ColorEntry> history, Runnable onImported) {
+        ClipboardManager cb = getSystemService(ClipboardManager.class);
+        ClipData clip = cb == null ? null : cb.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) {
             Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show();
-            return false;
+            return;
         }
-        CharSequence text = cb.getPrimaryClip().getItemAt(0).coerceToText(this);
+        CharSequence text = clip.getItemAt(0).coerceToText(this);
         if (text == null) {
             Toast.makeText(this, "Clipboard has no text", Toast.LENGTH_SHORT).show();
-            return false;
+            return;
         }
+
+        List<ColorEntry> imported;
         try {
-            List<ColorEntry> imported = parseHistoryJson(text.toString().trim());
-            if (imported.isEmpty()) {
-                Toast.makeText(this, "No valid colors found in JSON", Toast.LENGTH_SHORT).show();
-                return false;
-            }
-            if (imported.size() > MAX_HISTORY) {
-                imported = new ArrayList<>(imported.subList(0, MAX_HISTORY));
-            }
-            target.clear();
-            target.addAll(imported);
-            saveHistory(target);
-            Toast.makeText(this, "Imported " + target.size() + " colors", Toast.LENGTH_SHORT).show();
-            return true;
-        } catch (Exception e) {
-            Toast.makeText(this, "Invalid JSON in clipboard", Toast.LENGTH_SHORT).show();
-            return false;
+            imported = parseHistoryJson(text.toString().trim());
+        } catch (JSONException | IllegalArgumentException e) {
+            Toast.makeText(this, "Invalid color history in clipboard", Toast.LENGTH_SHORT).show();
+            return;
         }
+        if (imported.isEmpty()) {
+            Toast.makeText(this, "No colors found in JSON", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        int replaceCount = Math.min(MAX_HISTORY, imported.size());
+        int mergeCount = Math.min(Math.max(0, MAX_HISTORY - history.size()), imported.size());
+        String message = "Clipboard entries: " + imported.size() + "\nHistory limit: " + MAX_HISTORY;
+        AlertDialog.Builder prompt = new AlertDialog.Builder(this)
+                .setTitle("Import colors?")
+                .setNegativeButton("Cancel", null);
+
+        if (history.isEmpty()) {
+            message += "\n\nImport the first " + replaceCount + " entries.";
+            prompt.setPositiveButton("Import", (d, w) ->
+                    applyImport(history, imported, replaceCount, false, onImported));
+        } else {
+            if (mergeCount > 0) {
+                message += "\n\nMerge adds the first " + mergeCount + " and keeps all saved colors.";
+                prompt.setPositiveButton("Merge", (d, w) ->
+                        applyImport(history, imported, mergeCount, false, onImported));
+            } else {
+                message += "\n\nHistory is full. Remove entries before merging.";
+            }
+            message += "\n\nReplace deletes all " + history.size()
+                    + " saved entries and imports the first " + replaceCount + ".";
+            prompt.setNeutralButton("Replace", (d, w) ->
+                    applyImport(history, imported, replaceCount, true, onImported));
+        }
+        prompt.setMessage(message).show();
+    }
+
+    private void applyImport(List<ColorEntry> history, List<ColorEntry> imported, int count,
+                             boolean replace, Runnable onImported) {
+        if (replace) history.clear();
+        history.addAll(0, imported.subList(0, count));
+        saveHistory(history);
+        onImported.run();
+        Toast.makeText(this, "Colors imported: " + count, Toast.LENGTH_SHORT).show();
     }
 
     private void showHistoryDialog() {
@@ -878,12 +908,10 @@ public class MainActivity extends Activity {
                 .create();
 
         exportBtn.setOnClickListener(v -> exportHistoryToClipboard(history));
-        importBtn.setOnClickListener(v -> {
-            if (importHistoryFromClipboard(history)) {
-                adapter.notifyDataSetChanged();
-                dialog.setTitle("Captured Colors (" + history.size() + ")");
-            }
-        });
+        importBtn.setOnClickListener(v -> importHistoryFromClipboard(history, () -> {
+            adapter.notifyDataSetChanged();
+            dialog.setTitle("Captured Colors (" + history.size() + ")");
+        }));
 
         listView.setOnItemClickListener((parent, view, position, id) -> {
             copyColorToClipboard(history.get(position).color);

@@ -28,10 +28,21 @@ removes the oldest entry. The default name is the capture date and time.
   0° to 330° in 30° steps. Separate buttons set saturation or lightness to 50%.
 - Tap **Save** to update the entry or **Save as New** to keep both versions.
 
-**Import JSON replaces your history immediately.** It reads the clipboard
-and keeps up to the first 50 imported colors. To keep a backup, tap
-**Export JSON** and paste the result into a file before you copy the
-new JSON to the clipboard.
+### Export and import
+
+Tap **Export JSON** to copy your history. Paste it into a file to keep a
+backup before copying another history to the clipboard.
+
+Tap **Import JSON** to review how many entries fit before saving.
+
+- **Merge** keeps all saved colors and adds clipboard entries at the top
+  in their original order. Duplicate entries are kept. If history is full,
+  delete entries to make room before merging.
+- **Replace** deletes all saved colors and imports up to 50 entries.
+- **Cancel** leaves history unchanged.
+
+If history is empty, choose **Import** or **Cancel**. When only part of
+the clipboard list fits, the app takes entries from the start of the list.
 
 ## Build a signed APK locally
 
