@@ -2,12 +2,33 @@ package net.basov.whatcoloristhis;
 
 public final class ColorUtilsTest {
     public static void main(String[] args) {
+        checkPresets();
         checkFormatting();
         checkClamp();
         checkKnownColors();
         checkRgbRoundTrips();
         checkHslSliders();
         System.out.println("Color conversion tests passed.");
+    }
+
+    private static void checkPresets() {
+        for (int hue = 0; hue <= 360; hue++) {
+            int expected = hue % 360;
+            do {
+                expected = (expected + 1) % 360;
+            } while (expected % 30 != 0);
+            if (ColorUtils.nextHue(hue) != expected) {
+                throw new AssertionError("Next hue from " + hue);
+            }
+        }
+        for (int saturation = 0; saturation <= 100; saturation++) {
+            int expected = saturation < 50 || saturation == 100 ? 50 : 100;
+            int next = ColorUtils.nextSaturation(saturation);
+            if (next != expected || ColorUtils.nextSaturation(next) != (expected == 50 ? 100 : 50)) {
+                throw new AssertionError("Next saturation from " + saturation);
+            }
+        }
+        System.out.println("HSL preset tests passed.");
     }
 
     private static void checkFormatting() {

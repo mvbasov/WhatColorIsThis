@@ -24,8 +24,11 @@ removes the oldest entry. The default name is the capture date and time.
 
 - Tap a saved color to copy its HEX and RGB values.
 - Press and hold a color to edit, rename, or delete it.
-- In the editor, adjust the RGB or HSL sliders. Hue presets run from
-  0° to 330° in 30° steps. Separate buttons set saturation or lightness to 50%.
+- In the editor, adjust the RGB or HSL sliders. Tap **Next 30°** to advance
+  hue to the next multiple of 30°. From 330° through 359° it wraps to 0°.
+  The slider's 360° is equivalent to 0°, so the next step is 30°.
+- Tap **50 / 100%** to raise saturation to 50% or 100%, then cycle between
+  them. Tap **50%** beside lightness to set it to 50%.
 - Tap **Save** to update the entry or **Save as New** to keep both versions.
 
 ### Export and import

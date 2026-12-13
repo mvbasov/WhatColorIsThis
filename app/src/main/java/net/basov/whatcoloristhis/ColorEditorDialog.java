@@ -18,10 +18,6 @@ import net.basov.whatcoloristhis.ColorHistory.ColorEntry;
 import java.util.List;
 
 final class ColorEditorDialog implements SeekBar.OnSeekBarChangeListener {
-    private static final int HUE_CIRCLE_DEGREES = 360;
-    private static final int HUE_STEP_DEGREES = 30;
-    private static final int HSL_PRESET_PERCENT = 50;
-
     private final MainActivity activity;
     private final float[] hsl = new float[3];
     private int editedColor;
@@ -75,7 +71,7 @@ final class ColorEditorDialog implements SeekBar.OnSeekBarChangeListener {
         bSeek = new SeekBar(activity); bSeek.setMax(255);
 
         hLbl = new TextView(activity);
-        hSeek = new SeekBar(activity); hSeek.setMax(HUE_CIRCLE_DEGREES);
+        hSeek = new SeekBar(activity); hSeek.setMax(ColorUtils.HUE_CIRCLE_DEGREES);
         sLbl = new TextView(activity);
         sSeek = new SeekBar(activity); sSeek.setMax(100);
         lLbl = new TextView(activity);
@@ -95,8 +91,10 @@ final class ColorEditorDialog implements SeekBar.OnSeekBarChangeListener {
         hslHeader.setTypeface(Typeface.DEFAULT_BOLD);
         hslHeader.setPadding(0, activity.dp(12), 0, activity.dp(4));
         container.addView(hslHeader);
-        Button hPreset = addHslPresetRow(container, hLbl, hSeek, "Set hue", "Set hue preset");
-        Button sPreset = addHslPresetRow(container, sLbl, sSeek, "50%", "Set saturation to 50 percent");
+        Button hPreset = addHslPresetRow(container, hLbl, hSeek, "Next 30°",
+                "Advance hue to the next multiple of 30 degrees");
+        Button sPreset = addHslPresetRow(container, sLbl, sSeek, "50 / 100%",
+                "Cycle saturation between 50 and 100 percent");
         Button lPreset = addHslPresetRow(container, lLbl, lSeek, "50%", "Set lightness to 50 percent");
 
         editedColor = entry.color;
@@ -112,25 +110,15 @@ final class ColorEditorDialog implements SeekBar.OnSeekBarChangeListener {
         lSeek.setOnSeekBarChangeListener(this);
 
         hPreset.setOnClickListener(v -> {
-            String[] hues = new String[HUE_CIRCLE_DEGREES / HUE_STEP_DEGREES];
-            for (int i = 0; i < hues.length; i++) {
-                hues[i] = (i * HUE_STEP_DEGREES) + "°";
-            }
-            new AlertDialog.Builder(activity)
-                    .setTitle("Set hue")
-                    .setItems(hues, (d, which) -> {
-                        hSeek.setProgress(which * HUE_STEP_DEGREES);
-                        updateFromHsl();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            hSeek.setProgress(ColorUtils.nextHue(hSeek.getProgress()));
+            updateFromHsl();
         });
         sPreset.setOnClickListener(v -> {
-            sSeek.setProgress(HSL_PRESET_PERCENT);
+            sSeek.setProgress(ColorUtils.nextSaturation(sSeek.getProgress()));
             updateFromHsl();
         });
         lPreset.setOnClickListener(v -> {
-            lSeek.setProgress(HSL_PRESET_PERCENT);
+            lSeek.setProgress(50);
             updateFromHsl();
         });
 

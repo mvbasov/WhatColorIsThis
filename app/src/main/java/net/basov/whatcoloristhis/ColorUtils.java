@@ -3,7 +3,19 @@ package net.basov.whatcoloristhis;
 import android.graphics.Color;
 
 final class ColorUtils {
+    static final int HUE_CIRCLE_DEGREES = 360;
+    private static final int HUE_STEP_DEGREES = 30;
+
     private ColorUtils() {}
+
+    static int nextHue(int degrees) {
+        int nextStep = degrees / HUE_STEP_DEGREES + 1;
+        return nextStep * HUE_STEP_DEGREES % HUE_CIRCLE_DEGREES;
+    }
+
+    static int nextSaturation(int percent) {
+        return percent >= 50 && percent < 100 ? 100 : 50;
+    }
 
     static String hex(int color) {
         char[] text = new char[7];
