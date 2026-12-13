@@ -11,11 +11,14 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
+import android.util.DisplayMetrics;
+import android.util.Size;
 import android.view.Surface;
 import android.view.TextureView;
 
@@ -37,6 +40,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private CameraCaptureSession captureSession;
     private CaptureRequest.Builder previewBuilder;
     private volatile ImageReader imageReader;
+    private Size previewSize;
     private Surface previewSurface;
     private Handler bgHandler;
 
@@ -82,22 +86,33 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         activity.resetPreviewUi();
         CameraManager manager = activity.getSystemService(CameraManager.class);
         try {
+            DisplayMetrics screen = activity.getResources().getDisplayMetrics();
+            int maxPixels = Math.min(screen.widthPixels * screen.heightPixels, 1920 * 1080);
             String backCameraId = null;
+            Size sampleSize = null;
             for (String id : manager.getCameraIdList()) {
                 CameraCharacteristics chars = manager.getCameraCharacteristics(id);
                 Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
-                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
-                    backCameraId = id;
-                    hasFlash = Boolean.TRUE.equals(chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
-                    break;
-                }
+                if (facing == null || facing != CameraCharacteristics.LENS_FACING_BACK) continue;
+                StreamConfigurationMap map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                if (map == null) continue;
+                previewSize = CameraSizes.choose(map.getOutputSizes(SurfaceTexture.class),
+                        PREVIEW_WIDTH_PX, PREVIEW_HEIGHT_PX, maxPixels, 1);
+                sampleSize = CameraSizes.choose(map.getOutputSizes(ImageFormat.YUV_420_888),
+                        SAMPLE_WIDTH_PX, SAMPLE_HEIGHT_PX, maxPixels,
+                        2 * AppSettings.MAX_RECT_HALF_SIZE_PX + 1);
+                if (previewSize == null || sampleSize == null) continue;
+
+                backCameraId = id;
+                hasFlash = Boolean.TRUE.equals(chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+                break;
             }
             if (backCameraId == null) {
                 cameraFailed();
                 return;
             }
 
-            ImageReader reader = ImageReader.newInstance(SAMPLE_WIDTH_PX, SAMPLE_HEIGHT_PX,
+            ImageReader reader = ImageReader.newInstance(sampleSize.getWidth(), sampleSize.getHeight(),
                     ImageFormat.YUV_420_888, 2);
             imageReader = reader;
             HandlerThread thread = new HandlerThread("CameraBg");
@@ -140,7 +155,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 cameraFailed();
                 return;
             }
-            texture.setDefaultBufferSize(PREVIEW_WIDTH_PX, PREVIEW_HEIGHT_PX);
+            texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
             previewSurface = new Surface(texture);
             Surface readerSurface = imageReader.getSurface();
 
