@@ -618,18 +618,14 @@ public class MainActivity extends Activity {
                 int u = (uBuf.get(uIdx) & 0xFF) - 128;
                 int v = (vBuf.get(vIdx) & 0xFF) - 128;
 
-                rSum += clamp((int) (y + 1.370705f * v));
-                gSum += clamp((int) (y - 0.337633f * u - 0.698001f * v));
-                bSum += clamp((int) (y + 1.732446f * u));
+                rSum += ColorUtils.clamp((int) (y + 1.370705f * v));
+                gSum += ColorUtils.clamp((int) (y - 0.337633f * u - 0.698001f * v));
+                bSum += ColorUtils.clamp((int) (y + 1.732446f * u));
                 count++;
             }
         }
 
         return Color.rgb(rSum / count, gSum / count, bSum / count);
-    }
-
-    private int clamp(int val) {
-        return Math.max(0, Math.min(255, val));
     }
 
     private void toggleFlash() {
@@ -990,61 +986,6 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void rgbToHsl(int r, int g, int b, float[] outHsl) {
-        float rf = r / 255f;
-        float gf = g / 255f;
-        float bf = b / 255f;
-        float max = Math.max(rf, Math.max(gf, bf));
-        float min = Math.min(rf, Math.min(gf, bf));
-        float d = max - min;
-        float h = 0f;
-        float s = 0f;
-        float l = (max + min) / 2f;
-
-        if (d != 0f) {
-            s = d / (1f - Math.abs(2f * l - 1f));
-            if (max == rf) {
-                h = 60f * (((gf - bf) / d) % 6f);
-            } else if (max == gf) {
-                h = 60f * (((bf - rf) / d) + 2f);
-            } else {
-                h = 60f * (((rf - gf) / d) + 4f);
-            }
-            if (h < 0f) h += 360f;
-        }
-        outHsl[0] = h;
-        outHsl[1] = Math.max(0f, Math.min(100f, s * 100f));
-        outHsl[2] = Math.max(0f, Math.min(100f, l * 100f));
-    }
-
-    private int hslToRgb(float h, float sPct, float lPct) {
-        float s = sPct / 100f;
-        float l = lPct / 100f;
-        float c = (1f - Math.abs(2f * l - 1f)) * s;
-        float x = c * (1f - Math.abs(((h / 60f) % 2f) - 1f));
-        float m = l - c / 2f;
-        float rf, gf, bf;
-
-        if (h < 60f) {
-            rf = c; gf = x; bf = 0f;
-        } else if (h < 120f) {
-            rf = x; gf = c; bf = 0f;
-        } else if (h < 180f) {
-            rf = 0f; gf = c; bf = x;
-        } else if (h < 240f) {
-            rf = 0f; gf = x; bf = c;
-        } else if (h < 300f) {
-            rf = x; gf = 0f; bf = c;
-        } else {
-            rf = c; gf = 0f; bf = x;
-        }
-
-        return Color.rgb(
-                clamp(Math.round((rf + m) * 255f)),
-                clamp(Math.round((gf + m) * 255f)),
-                clamp(Math.round((bf + m) * 255f)));
-    }
-
     private Button addHslPresetRow(LinearLayout container, TextView label, SeekBar seek,
                                    String buttonText, String description) {
         LinearLayout row = new LinearLayout(this);
@@ -1155,7 +1096,7 @@ public class MainActivity extends Activity {
         int initG = Color.green(editedColor[0]);
         int initB = Color.blue(editedColor[0]);
         float[] initHsl = new float[3];
-        rgbToHsl(initR, initG, initB, initHsl);
+        ColorUtils.rgbToHsl(initR, initG, initB, initHsl);
         syncing[0] = true;
         rSeek.setProgress(initR);
         gSeek.setProgress(initG);
@@ -1176,7 +1117,7 @@ public class MainActivity extends Activity {
                 int b = bSeek.getProgress();
                 editedColor[0] = Color.rgb(r, g, b);
                 float[] hsl = new float[3];
-                rgbToHsl(r, g, b, hsl);
+                ColorUtils.rgbToHsl(r, g, b, hsl);
                 hSeek.setProgress(Math.round(hsl[0]));
                 sSeek.setProgress(Math.round(hsl[1]));
                 lSeek.setProgress(Math.round(hsl[2]));
@@ -1192,7 +1133,8 @@ public class MainActivity extends Activity {
 
         Runnable updateFromHsl = () -> {
             syncing[0] = true;
-            int c = hslToRgb(hSeek.getProgress(), sSeek.getProgress(), lSeek.getProgress());
+            int c = ColorUtils.hslToRgb(
+                    hSeek.getProgress(), sSeek.getProgress(), lSeek.getProgress());
             editedColor[0] = c;
             rSeek.setProgress(Color.red(c));
             gSeek.setProgress(Color.green(c));
