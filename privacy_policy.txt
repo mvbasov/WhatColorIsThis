@@ -23,6 +23,9 @@ and RGB values to the system clipboard. Export JSON copies the entire
 history, including names and timestamps. The app reads the clipboard when
 you tap Import JSON.
 
+If the app cannot read your history, Copy data copies the stored data
+to the clipboard so you can save it before you reset history.
+
 Clearing history does not remove copies from the clipboard or files
 where you pasted an export.
 

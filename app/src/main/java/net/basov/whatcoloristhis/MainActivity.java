@@ -47,6 +47,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
@@ -649,6 +650,7 @@ public class MainActivity extends Activity {
         if (displayedColor == null) return;
         final int color = displayedColor;
         List<ColorEntry> history = loadHistory();
+        if (history == null) return;
         long now = System.currentTimeMillis();
         history.add(0, new ColorEntry(color, formatTimestamp(now), now));
         if (history.size() > MAX_HISTORY) {
@@ -683,7 +685,9 @@ public class MainActivity extends Activity {
     }
 
     private List<ColorEntry> parseHistoryJson(String json) throws JSONException {
-        JSONArray arr = new JSONArray(json);
+        JSONTokener input = new JSONTokener(json);
+        JSONArray arr = new JSONArray(input);
+        if (input.nextClean() != 0) throw new JSONException("Unexpected data after history");
         List<ColorEntry> result = new ArrayList<>();
         for (int i = 0; i < arr.length(); i++) {
             JSONObject obj = arr.getJSONObject(i);
@@ -691,9 +695,9 @@ public class MainActivity extends Activity {
             if (obj.has("hex")) {
                 color = Color.parseColor(obj.getString("hex"));
             } else if (obj.has("color")) {
-                color = obj.getInt("color");
+                color = Integer.parseInt(obj.get("color").toString());
             } else {
-                continue;
+                throw new JSONException("Missing color at index " + i);
             }
             long ts = obj.optLong("timestamp", System.currentTimeMillis());
             String name = obj.optString("name", "").trim();
@@ -703,30 +707,49 @@ public class MainActivity extends Activity {
         return result;
     }
 
+    // An empty list is writable. A failed read must stop the caller before any save.
     private List<ColorEntry> loadHistory() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String raw = prefs.getString(KEY_HISTORY, "");
-        List<ColorEntry> result = new ArrayList<>();
-        if (raw == null || raw.trim().isEmpty()) return result;
+        Object stored = prefs.getAll().get(KEY_HISTORY);
+        if (stored == null) return new ArrayList<>();
+        try {
+            if (!(stored instanceof String)) throw new JSONException("Invalid history type");
+            String raw = ((String) stored).trim();
+            if (raw.startsWith("[")) return parseHistoryJson(raw);
 
-        String trimmed = raw.trim();
-        if (trimmed.startsWith("[")) {
-            try {
-                return parseHistoryJson(trimmed);
-            } catch (Exception ignored) {
-                return result;
+            // Read history saved in the legacy comma-separated format.
+            List<ColorEntry> result = new ArrayList<>();
+            if (raw.isEmpty()) return result;
+            long now = System.currentTimeMillis();
+            for (String part : raw.split(",", -1)) {
+                int color = Integer.parseInt(part.trim());
+                result.add(new ColorEntry(color, formatTimestamp(now), now));
             }
+            return result;
+        } catch (JSONException | IllegalArgumentException e) {
+            showHistoryReadError(prefs, stored.toString());
+            return null;
         }
+    }
 
-        // Read history saved in the legacy comma-separated format.
-        long now = System.currentTimeMillis();
-        for (String part : trimmed.split(",")) {
-            try {
-                int c = Integer.parseInt(part.trim());
-                result.add(new ColorEntry(c, formatTimestamp(now), now));
-            } catch (NumberFormatException ignored) {}
-        }
-        return result;
+    private void showHistoryReadError(SharedPreferences prefs, String raw) {
+        new AlertDialog.Builder(this)
+                .setTitle("Cannot read color history")
+                .setMessage("Your saved data is unchanged. Copy it and paste it into a file "
+                        + "before resetting history.")
+                .setPositiveButton("Copy data", (dialog, which) -> {
+                    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Saved color history", raw));
+                })
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Reset…", (dialog, which) -> new AlertDialog.Builder(this)
+                        .setTitle("Reset color history?")
+                        .setMessage("This permanently deletes all saved colors.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Reset", (confirm, action) ->
+                                prefs.edit().remove(KEY_HISTORY).apply())
+                        .show())
+                .show();
     }
 
     private void saveHistory(List<ColorEntry> history) {
@@ -780,6 +803,7 @@ public class MainActivity extends Activity {
 
     private void showHistoryDialog() {
         List<ColorEntry> history = loadHistory();
+        if (history == null) return;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
