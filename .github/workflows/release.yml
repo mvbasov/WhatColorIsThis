@@ -17,6 +17,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Build Alpine Android SDK image
+        run: docker build -t alpine-android-builder ./
+
+      - name: Test color conversions
+        run: ./test_colors.sh
+
       - name: Decode signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -26,9 +32,6 @@ jobs:
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
-
-      - name: Build Alpine Android SDK image
-        run: docker build -t alpine-android-builder ./
 
       - name: Build signed release APK
         env:
