@@ -13,10 +13,13 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 final class ColorHistory {
     static final int LIMIT = 50;
     private static final String KEY_HISTORY = "color_history";
+
+    private static SimpleDateFormat timestampFormat;
 
     private final SharedPreferences prefs;
 
@@ -36,8 +39,13 @@ final class ColorHistory {
         }
     }
 
-    static String formatTimestamp(long millis) {
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(millis));
+    static synchronized String formatTimestamp(long millis) {
+        if (timestampFormat == null) {
+            timestampFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        } else {
+            timestampFormat.setTimeZone(TimeZone.getDefault());
+        }
+        return timestampFormat.format(new Date(millis));
     }
 
     Object storedValue() {
@@ -54,9 +62,10 @@ final class ColorHistory {
         List<ColorEntry> result = new ArrayList<>();
         if (raw.isEmpty()) return result;
         long now = System.currentTimeMillis();
+        String name = formatTimestamp(now);
         for (String part : raw.split(",", -1)) {
             int color = Integer.parseInt(part.trim());
-            result.add(new ColorEntry(color, formatTimestamp(now), now));
+            result.add(new ColorEntry(color, name, now));
         }
         return result;
     }

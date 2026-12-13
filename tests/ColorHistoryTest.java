@@ -12,6 +12,7 @@ import java.util.TimeZone;
 public final class ColorHistoryTest {
     public static void main(String[] args) throws JSONException {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        checkTimestamp();
         checkExport();
         checkCompactStorage();
         checkLegacyFormats();
@@ -22,6 +23,21 @@ public final class ColorHistoryTest {
 
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
+    }
+
+    private static void checkTimestamp() {
+        check(ColorHistory.formatTimestamp(0).equals("1970-01-01 00:00:00"), "UTC timestamp");
+        TimeZone original = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT-03:30"));
+            check(ColorHistory.formatTimestamp(0).equals("1969-12-31 20:30:00"),
+                    "Time zone change across midnight");
+            check(ColorHistory.formatTimestamp(12601000L).equals("1970-01-01 00:00:01"),
+                    "New time in the same zone");
+        } finally {
+            TimeZone.setDefault(original);
+        }
+        check(ColorHistory.formatTimestamp(0).equals("1970-01-01 00:00:00"), "Return to UTC");
     }
 
     private static void checkExport() throws JSONException {
