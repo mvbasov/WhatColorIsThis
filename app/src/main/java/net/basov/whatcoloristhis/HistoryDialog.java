@@ -99,35 +99,42 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
 
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
-        LinearLayout row = new LinearLayout(getContext());
+        ViewGroup row = convertView == null ? createRow() : (ViewGroup) convertView;
+        View swatch = row.getChildAt(0);
+        ViewGroup textCol = (ViewGroup) row.getChildAt(1);
+        TextView name = (TextView) textCol.getChildAt(0);
+        TextView meta = (TextView) textCol.getChildAt(1);
+
+        ColorEntry entry = getItem(position);
+        swatch.setBackgroundColor(entry.color);
+        name.setText(entry.name);
+        meta.setText(ColorUtils.hex(entry.color) + "  " + ColorUtils.rgb(entry.color)
+                + "\n" + ColorHistory.formatTimestamp(entry.timestamp));
+        return row;
+    }
+
+    private LinearLayout createRow() {
+        LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(activity.dp(16), activity.dp(10), activity.dp(16), activity.dp(10));
 
-        ColorEntry entry = getItem(position);
+        LinearLayout.LayoutParams swatch = new LinearLayout.LayoutParams(activity.dp(40), activity.dp(40));
+        swatch.setMarginEnd(activity.dp(12));
+        row.addView(new View(activity), swatch);
 
-        View swatch = new View(getContext());
-        swatch.setBackgroundColor(entry.color);
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(activity.dp(40), activity.dp(40));
-        sLp.setMarginEnd(activity.dp(12));
-        row.addView(swatch, sLp);
-
-        LinearLayout textCol = new LinearLayout(getContext());
+        LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
 
-        TextView nameTv = new TextView(getContext());
-        nameTv.setText(entry.name);
-        nameTv.setTypeface(Typeface.DEFAULT_BOLD);
-        nameTv.setTextSize(15f);
-        textCol.addView(nameTv);
+        TextView name = new TextView(activity);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTextSize(15f);
+        textCol.addView(name);
 
-        TextView metaTv = new TextView(getContext());
-        String hex = ColorUtils.hex(entry.color);
-        String rgb = ColorUtils.rgb(entry.color);
-        metaTv.setText(hex + "  " + rgb + "\n" + ColorHistory.formatTimestamp(entry.timestamp));
-        metaTv.setTypeface(Typeface.MONOSPACE);
-        metaTv.setTextSize(12f);
-        textCol.addView(metaTv);
+        TextView meta = new TextView(activity);
+        meta.setTypeface(Typeface.MONOSPACE);
+        meta.setTextSize(12f);
+        textCol.addView(meta);
 
         row.addView(textCol);
         return row;
