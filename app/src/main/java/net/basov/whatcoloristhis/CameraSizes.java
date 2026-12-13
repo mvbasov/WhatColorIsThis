@@ -28,13 +28,23 @@ final class CameraSizes {
         return best;
     }
 
-    static Matrix previewTransform(Size size, int sensorDegrees, int rotation, int width, int height) {
+    // Each stream fills its output by cropping the same sensor region about its center.
+    static float streamScale(Size size, float sensorWidth, float sensorHeight) {
+        return Math.max(size.getWidth() / sensorWidth, size.getHeight() / sensorHeight);
+    }
+
+    static float previewScale(Size size, int degrees, int width, int height) {
+        boolean swap = degrees % 180 != 0;
+        return Math.max((float) (swap ? height : width) / size.getWidth(),
+                (float) (swap ? width : height) / size.getHeight());
+    }
+
+    static Matrix previewTransform(Size size, int sensorDegrees, int rotation, int width, int height,
+                                   float scale) {
         // TextureView already rotates the buffer for the sensor, then stretches it to the view.
         boolean swap = sensorDegrees % 180 != 0;
         float w = swap ? size.getHeight() : size.getWidth();
         float h = swap ? size.getWidth() : size.getHeight();
-        boolean sideways = rotation % 2 != 0;
-        float scale = Math.max(width / (sideways ? h : w), height / (sideways ? w : h));
         float cx = width / 2f;
         float cy = height / 2f;
         Matrix matrix = new Matrix();

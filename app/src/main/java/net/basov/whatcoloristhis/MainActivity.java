@@ -61,12 +61,12 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
 
         TextureView textureView = new TextureView(this);
-        camera = new CameraController(this, textureView, settings);
         root.addView(textureView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
         ReticleView reticle = new ReticleView(this, settings);
+        camera = new CameraController(this, textureView, settings, reticle);
         root.addView(reticle, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));

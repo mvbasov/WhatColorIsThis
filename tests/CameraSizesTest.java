@@ -29,6 +29,11 @@ public final class CameraSizesTest {
         Size larger = new Size(640, 600);
         check(CameraSizes.choose(new Size[]{larger, wide}, 640, 480, limit, 41) == wide,
                 "Prefer lower bandwidth on equal distance");
+        checkSample(hd, vga, 4000, 3000, 1080, 1920, 90, 3f);
+        checkSample(hd, vga, 4000, 3000, 1080, 2400, 90, 3.75f);
+        checkSample(hd, vga, 4000, 2250, 1920, 1080, 0, 2.25f);
+        checkSample(vga, hd, 4000, 3000, 640, 480, 180, 0.5f);
+        checkSample(hd, wide, 4000, 3000, 720, 1280, -90, 2f);
         for (Size size : new Size[]{hd, vga}) {
             for (int sensor = 0; sensor < 360; sensor += 90) {
                 for (int rotation = 0; rotation < 4; rotation++) {
@@ -41,8 +46,16 @@ public final class CameraSizesTest {
         System.out.println("Camera size and preview tests passed.");
     }
 
+    private static void checkSample(Size preview, Size sample, int sw, int sh,
+                                    int width, int height, int degrees, float expected) {
+        float ratio = CameraSizes.streamScale(preview, sw, sh) / CameraSizes.streamScale(sample, sw, sh);
+        float scale = CameraSizes.previewScale(preview, degrees, width, height);
+        check(Math.abs(scale * ratio - expected) < 0.00001f, "Screen pixels per sample pixel");
+    }
+
     private static void checkPreview(Size size, int sensor, int rotation, int width, int height) {
-        Matrix m = CameraSizes.previewTransform(size, sensor, rotation, width, height);
+        float scale = CameraSizes.previewScale(size, sensor - 90 * rotation, width, height);
+        Matrix m = CameraSizes.previewTransform(size, sensor, rotation, width, height, scale);
         check(m.cx == width / 2f && m.cy == height / 2f, "Preview center");
         check(m.degrees == -90 * rotation, "Display rotation");
         float x = width * m.sx;

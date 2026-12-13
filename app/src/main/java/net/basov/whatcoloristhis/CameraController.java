@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.ImageFormat;
+import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
@@ -37,6 +38,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private final MainActivity activity;
     private final TextureView textureView;
     private final AppSettings settings;
+    private final ReticleView reticle;
 
     private CameraDevice cameraDevice;
     private CameraCaptureSession captureSession;
@@ -44,6 +46,8 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private volatile ImageReader imageReader;
     private Size previewSize;
     private int sensorOrientation;
+    private float previewPixelsPerSample;
+    private Size sampleSize;
     private Surface previewSurface;
     private Handler bgHandler;
 
@@ -52,10 +56,12 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private boolean isResumed = false;
     private volatile long lastSampleTime;
 
-    CameraController(MainActivity activity, TextureView textureView, AppSettings settings) {
+    CameraController(MainActivity activity, TextureView textureView, AppSettings settings,
+                     ReticleView reticle) {
         this.activity = activity;
         this.textureView = textureView;
         this.settings = settings;
+        this.reticle = reticle;
         textureView.setSurfaceTextureListener(this);
     }
 
@@ -98,8 +104,12 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         int width = textureView.getWidth();
         int height = textureView.getHeight();
         if (cameraDevice == null || display == null || width == 0 || height == 0) return;
+        int rotation = display.getRotation();
+        int degrees = sensorOrientation - 90 * rotation;
+        float scale = CameraSizes.previewScale(previewSize, degrees, width, height);
         textureView.setTransform(CameraSizes.previewTransform(previewSize, sensorOrientation,
-                display.getRotation(), width, height));
+                rotation, width, height, scale));
+        reticle.setSampleGeometry(sampleSize, scale * previewPixelsPerSample, degrees);
     }
 
     void tryOpen() {
@@ -111,7 +121,6 @@ final class CameraController implements TextureView.SurfaceTextureListener,
             DisplayMetrics screen = activity.getResources().getDisplayMetrics();
             int maxPixels = Math.min(screen.widthPixels * screen.heightPixels, 1920 * 1080);
             String backCameraId = null;
-            Size sampleSize = null;
             for (String id : manager.getCameraIdList()) {
                 CameraCharacteristics chars = manager.getCameraCharacteristics(id);
                 Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
@@ -125,6 +134,11 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                         2 * AppSettings.MAX_RECT_HALF_SIZE_PX + 1);
                 if (previewSize == null || sampleSize == null) continue;
 
+                Rect active = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+                int width = active == null ? sampleSize.getWidth() : active.width();
+                int height = active == null ? sampleSize.getHeight() : active.height();
+                previewPixelsPerSample = CameraSizes.streamScale(previewSize, width, height)
+                        / CameraSizes.streamScale(sampleSize, width, height);
                 backCameraId = id;
                 Integer orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 sensorOrientation = orientation == null ? 0 : orientation;

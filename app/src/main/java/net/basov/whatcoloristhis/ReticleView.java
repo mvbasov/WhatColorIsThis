@@ -4,11 +4,24 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.util.Size;
 import android.view.View;
 
 final class ReticleView extends View {
     private final AppSettings settings;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private float sampleScale;
+    private float offsetX, offsetY;
+
+    void setSampleGeometry(Size size, float scale, int degrees) {
+        sampleScale = scale;
+        // ColorSampler picks index n/2, half a pixel past center for even dimensions.
+        offsetX = size.getWidth() % 2 == 0 ? scale / 2 : 0;
+        offsetY = size.getHeight() % 2 == 0 ? scale / 2 : 0;
+        setRotation(degrees);
+        invalidate();
+    }
 
     ReticleView(Context context, AppSettings settings) {
         super(context);
@@ -25,7 +38,10 @@ final class ReticleView extends View {
         float inner;
         float outer;
         if (settings.isRectSampling()) {
-            inner = Math.max(12f, settings.rectHalfSize() * 4.4f);
+            if (sampleScale == 0) return;
+            cx += offsetX;
+            cy += offsetY;
+            inner = settings.rectSize() * sampleScale / 2;
             outer = inner + 20f;
             canvas.drawRect(cx - inner, cy - inner, cx + inner, cy + inner, paint);
         } else {
