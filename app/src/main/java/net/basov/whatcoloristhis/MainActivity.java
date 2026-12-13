@@ -32,6 +32,9 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "color_picker_prefs";
 
     private static final int ARC_EDGE_PADDING_DP = 24;
+    private static final int ARC_BUTTON_DP = 56;
+    private static final int CONFIG_BUTTON_DP = 48;
+    private static final int BUTTON_GAP_DP = 8;
     private static final double COS_45_DEGREES = 0.7071;
 
     private AppSettings settings;
@@ -145,16 +148,23 @@ public class MainActivity extends Activity {
         return btn;
     }
 
+    int maxArcRadiusDp() {
+        int available = getResources().getConfiguration().screenWidthDp
+                - ARC_EDGE_PADDING_DP - CONFIG_BUTTON_DP - BUTTON_GAP_DP - ARC_BUTTON_DP;
+        return Math.max(AppSettings.MIN_ARC_RADIUS_DP, Math.min(AppSettings.MAX_ARC_RADIUS_DP, available));
+    }
+
     void applyButtonLayout() {
         boolean isLeftHand = settings.isLeftHanded();
         int arcGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.START : Gravity.END);
         int cfgGravity = Gravity.BOTTOM | (isLeftHand ? Gravity.END : Gravity.START);
 
-        int r = settings.arcRadiusDp();
+        int r = Math.min(settings.arcRadiusDp(), maxArcRadiusDp());
         int diag = (int) Math.round(r * COS_45_DEGREES);
         int edgePad = ARC_EDGE_PADDING_DP;
 
-        FrameLayout.LayoutParams histLp = new FrameLayout.LayoutParams(dp(56), dp(56), arcGravity);
+        FrameLayout.LayoutParams histLp = new FrameLayout.LayoutParams(
+                dp(ARC_BUTTON_DP), dp(ARC_BUTTON_DP), arcGravity);
         setHorizontalMargin(histLp, isLeftHand, dp(r));
         histLp.bottomMargin = dp(edgePad);
         historyButton.setLayoutParams(histLp);
@@ -164,12 +174,14 @@ public class MainActivity extends Activity {
         capLp.bottomMargin = dp(diag);
         captureButton.setLayoutParams(capLp);
 
-        FrameLayout.LayoutParams flashLp = new FrameLayout.LayoutParams(dp(56), dp(56), arcGravity);
+        FrameLayout.LayoutParams flashLp = new FrameLayout.LayoutParams(
+                dp(ARC_BUTTON_DP), dp(ARC_BUTTON_DP), arcGravity);
         setHorizontalMargin(flashLp, isLeftHand, dp(edgePad));
         flashLp.bottomMargin = dp(r);
         flashButton.setLayoutParams(flashLp);
 
-        FrameLayout.LayoutParams cfgLp = new FrameLayout.LayoutParams(dp(48), dp(48), cfgGravity);
+        FrameLayout.LayoutParams cfgLp = new FrameLayout.LayoutParams(
+                dp(CONFIG_BUTTON_DP), dp(CONFIG_BUTTON_DP), cfgGravity);
         setHorizontalMargin(cfgLp, !isLeftHand, dp(edgePad));
         cfgLp.bottomMargin = dp(edgePad);
         configButton.setLayoutParams(cfgLp);

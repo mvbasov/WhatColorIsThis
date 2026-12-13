@@ -40,14 +40,13 @@ final class SettingsDialog implements SeekBar.OnSeekBarChangeListener {
         container.addView(handSwitch);
 
         radiusLabel = new TextView(activity);
-        updateRadiusLabel();
         radiusLabel.setPadding(0, activity.dp(8), 0, activity.dp(4));
         container.addView(radiusLabel);
 
         radiusSeek = new SeekBar(activity);
-        radiusSeek.setMax(AppSettings.MAX_ARC_RADIUS_DP - AppSettings.MIN_ARC_RADIUS_DP);
-        radiusSeek.setProgress(Math.max(0,
-                Math.min(radiusSeek.getMax(), settings.arcRadiusDp() - AppSettings.MIN_ARC_RADIUS_DP)));
+        radiusSeek.setMax(activity.maxArcRadiusDp() - AppSettings.MIN_ARC_RADIUS_DP);
+        radiusSeek.setProgress(settings.arcRadiusDp() - AppSettings.MIN_ARC_RADIUS_DP);
+        updateRadiusLabel();
         radiusSeek.setOnSeekBarChangeListener(this);
         container.addView(radiusSeek);
 
@@ -108,7 +107,7 @@ final class SettingsDialog implements SeekBar.OnSeekBarChangeListener {
     @Override public void onStopTrackingTouch(SeekBar seekBar) {}
 
     private void updateRadiusLabel() {
-        radiusLabel.setText("Arc radius: " + settings.arcRadiusDp() + " dp");
+        radiusLabel.setText("Arc radius: " + (AppSettings.MIN_ARC_RADIUS_DP + radiusSeek.getProgress()) + " dp");
     }
 
     private void updateRectSizeLabel() {
