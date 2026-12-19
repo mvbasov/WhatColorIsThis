@@ -3,6 +3,8 @@ package net.basov.whatcoloristhis;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -143,7 +145,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
     private void showActions(int position) {
         ColorEntry entry = history.get(position);
         String hex = ColorUtils.hex(entry.color);
-        String[] actions = {"Edit (HSL / RGB)", "Rename", "Details", "Delete"};
+        String[] actions = {"Edit (HSL / RGB)", "Rename", "Details", "Export item", "Share", "Delete"};
         new AlertDialog.Builder(activity)
                 .setTitle(entry.name + " (" + hex + ")")
                 .setItems(actions, (d, which) -> {
@@ -154,11 +156,72 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                     } else if (which == 2) {
                         new AlertDialog.Builder(activity).setTitle(entry.name)
                                 .setMessage(details(entry)).setPositiveButton("Close", null).show();
-                    } else if (which == 3) {
+                    } else if (which == 3 || which == 4) {
+                        sendItem(entry, which == 4);
+                    } else if (which == 5) {
                         confirmDelete(position, entry.name, hex);
                     }
                 })
                 .show();
+    }
+
+    void showItemActions() {
+        new AlertDialog.Builder(activity).setTitle("History item")
+                .setItems(new String[]{"Export to clipboard", "Share", "Import from clipboard"}, (d, i) -> {
+                    if (i == 2) {
+                        importItem();
+                    } else if (history.isEmpty()) {
+                        Toast.makeText(activity, "History is empty", Toast.LENGTH_SHORT).show();
+                    } else {
+                        new AlertDialog.Builder(activity).setTitle("Select a color")
+                                .setAdapter(this, (picker, row) -> sendItem(getItem(row), i == 1))
+                                .setNegativeButton("Cancel", null).show();
+                    }
+                }).show();
+    }
+
+    private void sendItem(ColorEntry entry, boolean share) {
+        try {
+            String block = ColorHistory.exportItem(entry);
+            if (share) {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, block);
+                activity.startActivity(Intent.createChooser(send, "Share measurement"));
+            } else {
+                activity.getSystemService(ClipboardManager.class)
+                        .setPrimaryClip(ClipData.newPlainText("WhatColorIsThis", block));
+                Toast.makeText(activity, "Measurement copied", Toast.LENGTH_SHORT).show();
+            }
+        } catch (ActivityNotFoundException | JSONException | SecurityException e) {
+            Toast.makeText(activity, "Cannot export measurement", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importItem() {
+        ClipData clip = activity.getSystemService(ClipboardManager.class).getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+        if (text == null) {
+            Toast.makeText(activity, "Clipboard has no text", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ColorEntry entry;
+        try {
+            entry = ColorHistory.importItem(text.toString());
+        } catch (JSONException | IllegalArgumentException e) {
+            Toast.makeText(activity, "Copy one WhatColorIsThis block or JSON object",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        String warning = history.size() >= ColorHistory.LIMIT ? "\n\nThis removes the last item." : "";
+        new AlertDialog.Builder(activity).setTitle("Import color?")
+                .setMessage(entry.name + "\n" + details(entry) + warning)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Import", (d, i) -> {
+                    ColorHistory.prepend(history, entry);
+                    historyStore.save(history);
+                    Toast.makeText(activity, "Imported " + ColorUtils.hex(entry.color),
+                            Toast.LENGTH_SHORT).show();
+                }).show();
     }
 
     static String details(ColorEntry e) {
