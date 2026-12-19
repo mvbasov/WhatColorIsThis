@@ -157,11 +157,16 @@ from the original camera color. **Undo** and **Reset** affect only the active
 draft. Closing the panel keeps both drafts until you reload or leave the page.
 
 To keep a changed color, tap **Save copy**, enter a name and tap **Save copy**
-again. OMN-Go inserts the variation directly after its source. Each variation
+again. OMN-Go inserts the variation at the top of the list. Each variation
 has a new ID, creation time and `type` of `variation`. Its `parentId` records
 the source ID when available. Camera and WB data stay with the measurement.
 
-Saving requires write access to the note. Avoid simultaneous edits because
+To delete a measurement or variation, expand its row, tap **Delete** and
+confirm the name and color. This removes only that block from the catalogue.
+Other variations, photos, notes and Android history stay in place.
+Deletion has no undo. Use **Copy item** first if you want a backup.
+
+Saving and deleting require write access to the note. Avoid simultaneous edits because
 OMN-Go saves the whole note. If the source block changed or appears twice,
 the editor stops the save. **Copy item** on the naming screen copies the
 variation for manual insertion above the renderer or import into WhatColorIsThis.

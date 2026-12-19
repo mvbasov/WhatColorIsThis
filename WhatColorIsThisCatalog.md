@@ -8,7 +8,7 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v3. Keep this section last. -->
+<!-- WCIT renderer v4. Keep this section last. -->
 <style>
 .wcit-record { margin:0; padding:0; border-bottom:1px solid #8884; overflow-wrap:anywhere; font:inherit }
 .wcit-record > summary { display:flex; align-items:center; gap:.7em; min-height:40px; padding:0 4px; cursor:pointer; list-style:none; line-height:1.25 }
@@ -38,7 +38,10 @@ Tags: WhatColorIsThis, Colors
 <script>
 (() => {
   const blocks = document.querySelectorAll('pre > code.language-whatcoloristhis');
-  if (blocks.length) document.getElementById('wcit-empty')?.remove();
+  const empty = document.getElementById('wcit-empty');
+  if (empty) empty.hidden = blocks.length > 0;
+  const sources = new WeakMap();
+  const firstRow = () => document.querySelector('details.wcit-record');
   const refs = new Map([['paper','Printer paper'],['photo_white','Photo white'],['photo_grey_18','Photo grey (18%)']]);
   const hex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
   const channel = n => Number.isInteger(n) && n >= 0 && n <= 255;
@@ -102,7 +105,17 @@ Tags: WhatColorIsThis, Colors
     return Array.from(bytes, (n,i) => ([4,6,8,10].includes(i) ? '-' : '') +
       n.toString(16).padStart(2,'0')).join('');
   }
-  async function insertVariation(source, item) {
+  let writing = false;
+  async function updateNote(source, change) {
+    if (writing) return 'A save is in progress. Try again shortly.';
+    writing = true;
+    try {
+      return await writeChange(source, change);
+    } finally {
+      writing = false;
+    }
+  }
+  async function writeChange(source, change) {
     const name = window.omnGoCurrentNoteName?.() || window.PageName;
     if (!name || !/^https?:$/.test(location.protocol)) throw Error();
     const url = '/api/note?name=' + encodeURIComponent(name);
@@ -112,17 +125,28 @@ Tags: WhatColorIsThis, Colors
       return (await response.text()).replace(/\r\n/g, '\n');
     }
     const note = await readNote();
-    const marker = note.indexOf('\n<!-- WCIT renderer v3.');
+    const marker = note.indexOf('\n<!-- WCIT renderer v4.');
     const block = '\n' + fence(source);
     const start = note.indexOf(block + '\n');
     const end = start + block.length;
     if (start < 0 || end >= marker || start !== note.lastIndexOf(block + '\n')) {
-      return 'Source changed or repeated. Reload the note or use Copy item.';
+      return 'Source changed or repeated. Reload the note.';
     }
-    // A previous POST may have succeeded even if its reply was lost.
-    if (note.includes('\n' + item + '\n')) return;
-    const content = note.slice(0,end) + '\n\n' + item + note.slice(end);
-    if (await readNote() !== note) return 'Note changed. Reload the note or use Copy item.';
+    let content;
+    if (change.remove) {
+      // Remove only the selected fence and one adjacent line break.
+      content = note.slice(0,start) + note.slice(end);
+    } else {
+      const item = change.insert;
+      // A previous POST may have succeeded even if its reply was lost.
+      if (note.includes('\n' + item + '\n')) return;
+      const top = note.indexOf('\n' + fence(sources.get(firstRow())) + '\n');
+      if (top < 0 || top > start || top !== note.indexOf('\n\x60\x60\x60whatcoloristhis\n')) {
+        return 'The first entry changed. Reload the note or use Copy item.';
+      }
+      content = note.slice(0,top) + '\n' + item + '\n' + note.slice(top);
+    }
+    if (await readNote() !== note) return 'Note changed. Reload the note.';
     const response = await fetch('/api/save', {
       method:'POST', redirect:'error', body:new URLSearchParams({name, content})
     });
@@ -356,7 +380,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
     $('#save').onclick = () => {
       $('#controls').hidden = true;
       form.hidden = false;
-      notice.textContent = 'Save a new color after this entry or copy its Markdown block.';
+      notice.textContent = 'Save a new color at the top of the list or copy its Markdown block.';
       $('#manual').hidden = true;
       if (!input.value) input.value = m.name.slice(0, 88) + ' · variation';
       input.focus();
@@ -383,10 +407,10 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
           return;
         }
         notice.textContent = 'Saving…';
-        const problem = await insertVariation(source, item);
+        const problem = await updateNote(source, {insert:item});
         if (problem) { notice.textContent = problem; return; }
         const added = render(pending, json);
-        row.after(added);
+        firstRow().before(added);
         busy = false;
         close();
         added.querySelector('summary').focus();
@@ -412,6 +436,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
   function render(m, source) {
     const row = document.createElement('details');
     row.className = 'wcit-record';
+    sources.set(row, source);
     const summary = add(row, 'summary', '');
     add(summary, 'span', '', 'wcit-dot').style.backgroundColor = m.hex;
     add(summary, 'span', m.name, 'wcit-name');
@@ -468,6 +493,28 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
         catch (_) { status.textContent = 'Copy failed. Use the note source.'; }
       };
     }
+    const remove = add(bar, 'button', 'Delete');
+    remove.type = 'button';
+    remove.onclick = async () => {
+      if (!window.confirm('Delete “' + m.name + '” (' + m.hex + ') from this catalogue?\nOther colors will stay.')) return;
+      const row = card.parentElement;
+      remove.disabled = edit.disabled = true;
+      status.textContent = 'Deleting…';
+      try {
+        const problem = await updateNote(source, {remove:true});
+        if (problem) { status.textContent = problem; return; }
+        const rows = Array.from(document.querySelectorAll('details.wcit-record'));
+        const index = rows.indexOf(row);
+        row.remove();
+        const next = rows[index + 1] || rows[index - 1];
+        if (next) next.querySelector('summary').focus({preventScroll:true});
+        else if (empty) empty.hidden = false;
+      } catch (_) {
+        status.textContent = 'Deletion unconfirmed. Reload the note before retrying.';
+      } finally {
+        remove.disabled = edit.disabled = false;
+      }
+    };
     bar.appendChild(status);
   }
   for (const block of blocks) {
