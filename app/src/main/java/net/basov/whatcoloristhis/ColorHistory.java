@@ -209,8 +209,8 @@ final class ColorHistory {
             throw new JSONException("Missing color");
         }
         long ts = obj.optLong("timestamp", System.currentTimeMillis());
-        String name = obj.optString("name", "").trim();
-        if (name.isEmpty()) name = formatTimestamp(ts);
+        String name = obj.optString("name", "");
+        if (name.trim().isEmpty()) name = formatTimestamp(ts);
         ColorEntry entry = new ColorEntry(color, name, ts);
         if (obj.has("wb")) {
             JSONObject wb = obj.getJSONObject("wb");
@@ -228,6 +228,7 @@ final class ColorHistory {
         // Keep links out of OMN-Go's bookmark detector and names inside the fence.
         String json = encode(entry, false).put("version", 1).toString(2)
                 .replace("://", ":\\u002f\\u002f").replace("`", "\\u0060")
+                .replace("'", "\\u0027")
                 .replace("<", "\\u003c").replace(">", "\\u003e");
         return FENCE + json + "\n```";
     }

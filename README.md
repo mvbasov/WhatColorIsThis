@@ -47,7 +47,7 @@ History holds up to 50 colors. Saving a new color when history is full
 removes the oldest entry. The default name is the capture date and time.
 
 - Tap a saved color to copy its HEX and RGB values.
-- Press and hold a color to edit, rename, or delete it.
+- Press and hold a color to view details, edit, rename, export, share or delete it.
 - In the editor, adjust the RGB or HSL sliders. Tap **Next 30°** to advance
   hue to the next multiple of 30°. From 330° through 359° it wraps to 0°.
   The slider's 360° is equivalent to 0°, so the next step is 30°.
@@ -70,6 +70,97 @@ Tap **Import JSON** to review how many entries fit before saving.
 
 If history is empty, choose **Import** or **Cancel**. When only part of
 the clipboard list fits, the app takes entries from the start of the list.
+
+## Measurement history
+
+New captures record the phone manufacturer and model, camera ID, torch
+setting, sample width in pixels and app version. A width of 1 means one pixel.
+**WB** marks a capture made with a locked white balance. It also stores the
+uncorrected color, the type of reference, the average reference RGB rounded
+to whole channels and the three gains used for the correction.
+
+Press and hold an entry and choose **Details**. The app shows gains to six
+decimal places. Export keeps the underlying values. The original sample
+comes from the camera preview before the app applies its correction.
+It is not sensor RAW data. Renaming keeps the capture time and details.
+Changing RGB or HSL to a different color clears the measurement details.
+**Save as New** creates a separate color without camera data.
+
+### Transfer one item
+
+Open Settings (the gear button) and tap **History item**.
+
+- **Export to clipboard** and **Share** open the color picker for saved items.
+  You can also press and hold a history entry and use **Export item** or **Share**.
+- **Import from clipboard** reads one complete measurement block or its JSON
+  object. Review the name, color and details. Tap **Import** to add it at
+  the top or **Cancel** to keep history unchanged. At 50 items, importing
+  removes the last item. Importing a record leaves live calibration unchanged.
+
+Both single-item exports and full JSON backups include device information
+when present. Check the data before sharing it. For just the color, tap
+the saved entry to copy HEX and RGB.
+
+## Use the catalogue in OMN-Go
+
+1. Download [WhatColorIsThisCatalog.md](WhatColorIsThisCatalog.md) as a
+   raw Markdown file. On Android, open it with [OMN-Go](https://github.com/mvbasov/OMN-Go)
+   or share the file to OMN-Go. On desktop, use **Incoming notes → Receive a note**.
+   Open the imported note from **Incoming notes**. Only install note scripts
+   from sources you trust.
+2. In WhatColorIsThis, share a history item and select OMN-Go. In the
+   Quick Note panel tap **Save**. You can also paste the clipboard export
+   into the catalogue editor directly.
+3. Edit **Quick Notes**. Copy the entire block from the opening line
+   with three backticks and `whatcoloristhis` through the closing three
+   backticks. Leave the Quick Notes timestamp and separator behind.
+4. Edit the catalogue. Paste the block on its own lines above the
+   `<!-- WCIT renderer` marker. Leave a blank line on each side. Add your
+   own Markdown headings, descriptions and photographs between blocks.
+5. Save and view the note. Check the swatches before deleting the copy
+   in Quick Notes. Expand **Measurement details** to inspect the capture.
+6. Tap **Copy item** and use **Import from clipboard** in WhatColorIsThis
+   to restore the item. **Copy HEX** and **Copy RGB** copy only the color.
+
+The script runs locally each time the note opens. It leaves the Markdown
+source intact. If the view shows JSON, check the opening line and version,
+and make sure the script is still at the end of the note.
+
+To update, back up your populated note. Replace only the section from the
+`<!-- WCIT renderer` marker to the end with the same section of the new file.
+Keep your headings, notes and color blocks above that marker.
+
+### Single-item format, version 1
+
+The following example uses illustrative measurement data.
+
+````markdown
+```whatcoloristhis
+{
+  "version": 1,
+  "name": "Oak",
+  "timestamp": 1797704130000,
+  "hex": "#B4875A",
+  "original": "#C88750",
+  "wb": {
+    "reference": "photo_grey_18",
+    "measured": [200, 180, 160],
+    "r": 0.9, "g": 1, "b": 1.125
+  },
+  "device": {"manufacturer": "Example", "model": "Phone", "camera": "0"},
+  "flash": false,
+  "sampleSize": 21,
+  "appVersion": "2.14.0"
+}
+```
+````
+
+Required fields are `version`, `name`, `timestamp` (Unix milliseconds) and
+`hex` (#RRGGBB). The app omits `original` and `wb` for uncalibrated captures.
+Reference IDs are `paper`, `photo_white` and `photo_grey_18`. Device, torch,
+sample size and app version travel together when available. Older records
+can have only the basic fields or WB gains alone. The full history export
+remains a JSON array. Use **Import JSON** for that array.
 
 ## Build a signed APK locally
 

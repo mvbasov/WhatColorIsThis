@@ -13,15 +13,22 @@ not save photos or videos.
 Local storage
 
 The app stores your settings and up to 50 colors in its private storage.
-Each saved color includes a name and a timestamp. You can delete individual
+Each saved color includes a name and a timestamp. Captures also include
+the phone manufacturer and model, camera ID, torch setting, sample size
+and app version. Calibrated colors include the original RGB, reference
+type, reference RGB and white balance gains. You can delete individual
 colors or tap Clear in the history dialog to remove all saved colors.
 
 Clipboard
 
 When you tap the color readout or a saved color, the app copies the HEX
 and RGB values to the system clipboard. Export JSON copies the entire
-history, including names and timestamps. The app reads the clipboard when
-you tap Import JSON.
+history. Export item copies one record. Both include the saved
+measurement and device information. The app reads the clipboard when
+you tap Import JSON or Import from clipboard.
+
+Share sends one record with its measurement and device information to
+the application you select. That application can store or forward it.
 
 If the app cannot read your history, Copy data copies the stored data
 to the clipboard so you can save it before you reset history.

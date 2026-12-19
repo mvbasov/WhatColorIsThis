@@ -1,0 +1,79 @@
+package net.basov.whatcoloristhis;
+
+import android.content.SharedPreferences;
+import net.basov.whatcoloristhis.ColorHistory.ColorEntry;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.util.List;
+
+public final class MeasurementTest {
+    private static void check(boolean condition) {
+        if (!condition) throw new AssertionError();
+    }
+
+    private static void reject(String text) {
+        try {
+            ColorHistory.importItem(text);
+            throw new AssertionError("Accepted invalid item: " + text);
+        } catch (JSONException | IllegalArgumentException expected) {
+            // No change to history.
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        ColorEntry sample = new ColorEntry(0xffb4875a, "Дуб · Oak", 1797704130000L);
+        sample.original = "#C88750";
+        sample.wb = ColorHistory.gains(0.9f, 1, 1.125f).put("reference", "photo_grey_18")
+                .put("measured", new JSONArray("[200,180,160]"));
+        sample.device = new JSONObject().put("manufacturer", "Example")
+                .put("model", "Phone").put("camera", "0");
+        sample.flash = true;
+        sample.sampleSize = 21;
+        sample.appVersion = "2.14.0";
+        String block = ColorHistory.exportItem(sample);
+        String json = block.substring(block.indexOf('{'), block.lastIndexOf('}') + 1);
+        for (String input : List.of(block, json, block.replace("\n", "\r\n"))) {
+            ColorEntry restored = ColorHistory.importItem(input);
+            check(ColorHistory.exportItem(restored).equals(block));
+            check(restored.timestamp == sample.timestamp && restored.color == sample.color);
+            check(restored.flash && restored.sampleSize == 21 && restored.original.equals("#C88750"));
+            check(restored.wb.getDouble("r") == (double) 0.9f);
+            check(restored.wb.getJSONArray("measured").getInt(2) == 160);
+            check(restored.device.getString("camera").equals("0"));
+            check(restored.appVersion.equals("2.14.0"));
+        }
+        ColorHistory store = new ColorHistory(new SharedPreferences());
+        store.save(List.of(sample));
+        List<ColorEntry> saved = ColorHistory.parseStored(store.storedValue());
+        check(ColorHistory.exportItem(ColorHistory.fromJson(ColorHistory.toJson(saved)).get(0)).equals(block));
+        ColorEntry edited = saved.get(0);
+        edited.updateColor(0xffabcdef, 100);
+        check(edited.wb == null && edited.device == null && edited.original == null);
+        check(!ColorHistory.exportItem(edited).contains("sampleSize"));
+        ColorEntry legacy = new ColorEntry(0xff146382, "Blue", 1);
+        check(ColorHistory.importItem(ColorHistory.exportItem(legacy)).wb == null);
+        reject(block + "\n" + block);
+        reject("[]");
+        reject(block.replace("whatcoloristhis", "json"));
+        reject(json + " text");
+        for (Object[] pair : new Object[][]{{"version", 2}, {"sampleSize", 4}, {"hex", "#ff"},
+                {"timestamp", -1}, {"name", false}, {"flash", "true"}, {"original", "#123"}})
+            reject(new JSONObject(json).put((String) pair[0], pair[1]).toString());
+        for (Object[] pair : new Object[][]{{"measured", new JSONArray("[0,0,256]")},
+                {"r", 0}, {"g", "1"}, {"reference", "unknown"}}) {
+            JSONObject bad = new JSONObject(json);
+            bad.getJSONObject("wb").put((String) pair[0], pair[1]);
+            reject(bad.toString());
+        }
+        legacy.name = "O'Brien https://example.org/夜 <img> ``` \"\\\n";
+        String escaped = ColorHistory.exportItem(legacy);
+        check(!escaped.contains("'") && !escaped.contains("://") && !escaped.contains("<img>"));
+        check(ColorHistory.importItem(escaped).name.equals(legacy.name));
+        if (args.length == 1) {
+            System.out.println(block + "\n\n" + escaped);
+        } else {
+            System.out.println("Measurement exchange tests passed.");
+        }
+    }
+}
