@@ -53,6 +53,11 @@ final class WhiteBalance {
         return true;
     }
 
+    int measured() {
+        return Color.rgb(Math.round(red / (float) count), Math.round(green / (float) count),
+                Math.round(blue / (float) count));
+    }
+
     private void clear() {
         count = red = green = blue = 0;
     }

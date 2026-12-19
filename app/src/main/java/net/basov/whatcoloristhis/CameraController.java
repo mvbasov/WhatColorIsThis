@@ -20,7 +20,11 @@ import android.hardware.camera2.params.StreamConfigurationMap;
 import android.hardware.display.DisplayManager;
 import android.media.Image;
 import android.media.ImageReader;
+import android.os.Build;
 import android.os.Handler;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
@@ -62,7 +66,9 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private long lockedAt;
 
     private boolean hasFlash;
-    private boolean isFlashOn;
+    private volatile boolean isFlashOn;
+    private int original, sampleSizePx;
+    private boolean sampleFlash;
     private boolean isResumed = false;
     private volatile long lastSampleTime;
 
@@ -252,7 +258,9 @@ final class CameraController implements TextureView.SurfaceTextureListener,
 
             WhiteBalance reference = pending;
             long timestamp = image.getTimestamp();
-            int color = ColorSampler.sampleCenter(image, reference == null ? settings.sampleHalfSize() : 10);
+            int half = reference == null ? settings.sampleHalfSize() : 10;
+            boolean torch = isFlashOn;
+            int color = ColorSampler.sampleCenter(image, half);
 
             activity.runOnUiThread(() -> {
                 if (!isResumed || cameraDevice == null || reader != imageReader) return;
@@ -261,6 +269,10 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                     if (timestamp >= lockedAt && reference.add(color)) finishBalance(reference);
                     return;
                 }
+                // Keep the source sample even if two corrected colors round to the same RGB.
+                original = color;
+                sampleSizePx = 2 * half + 1;
+                sampleFlash = torch;
                 activity.showSample(balance == null ? color : balance.apply(color), hasFlash, canLock);
             });
         } finally {
@@ -268,8 +280,19 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         }
     }
 
-    void recordCapture(ColorHistory.ColorEntry entry) throws org.json.JSONException {
-        if (balance != null) entry.wb = ColorHistory.gains(balance.r, balance.g, balance.b);
+    void recordCapture(ColorHistory.ColorEntry entry) throws JSONException {
+        entry.device = new JSONObject().put("manufacturer", Build.MANUFACTURER)
+                .put("model", Build.MODEL).put("camera", cameraDevice.getId());
+        entry.appVersion = BuildConfig.VERSION_NAME;
+        entry.flash = sampleFlash;
+        entry.sampleSize = sampleSizePx;
+        if (balance == null) return;
+        entry.original = ColorUtils.hex(original);
+        int ref = balance.measured();
+        entry.wb = ColorHistory.gains(balance.r, balance.g, balance.b)
+                .put("reference", ColorHistory.REFERENCES[settings.wbReference()])
+                .put("measured", new JSONArray().put((ref >> 16) & 255)
+                        .put((ref >> 8) & 255).put(ref & 255));
     }
 
     void whiteBalanceClicked() {

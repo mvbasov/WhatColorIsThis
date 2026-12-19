@@ -18,6 +18,7 @@ public final class WhiteBalanceTest {
         int gray = Color.rgb(180, 180, 180);
         int warm = Color.rgb(200, 180, 160);
         int cool = Color.rgb(160, 180, 200);
+        check(calibrate(warm).measured() == warm);
         check(calibrate(gray).apply(warm) == warm);
         check(calibrate(warm).apply(warm) == gray);
         check(calibrate(cool).apply(cool) == gray);

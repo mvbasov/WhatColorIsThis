@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 final class ColorHistory {
+    static final String[] REFERENCES = {"paper", "photo_white", "photo_grey_18"};
     static final int LIMIT = 50;
     private static final String KEY_HISTORY = "color_history";
 
@@ -31,13 +32,19 @@ final class ColorHistory {
         int color;
         String name;
         long timestamp;
-        JSONObject wb;
+        JSONObject wb, device;
+        String original, appVersion;
+        boolean flash;
+        int sampleSize;
 
         void updateColor(int value, long now) {
             if (color == value) return;
             color = value;
             timestamp = now;
-            wb = null;
+            wb = device = null;
+            original = appVersion = null;
+            flash = false;
+            sampleSize = 0;
         }
 
         ColorEntry(int color, String name, long timestamp) {
@@ -103,7 +110,11 @@ final class ColorHistory {
                             .put(Color.green(e.color)).put(Color.blue(e.color)));
                 }
                 obj.put("timestamp", e.timestamp);
-                obj.put("wb", e.wb);
+                obj.put("wb", e.wb).put("original", e.original);
+                if (e.device != null) {
+                    obj.put("device", e.device).put("flash", e.flash)
+                            .put("sampleSize", e.sampleSize).put("appVersion", e.appVersion);
+                }
                 arr.put(obj);
             } catch (JSONException ignored) {}
         }
@@ -123,6 +134,51 @@ final class ColorHistory {
         } catch (JSONException e) {
             return arr.toString();
         }
+    }
+
+    static int integer(JSONObject obj, String key) throws JSONException {
+        Object n = obj.get(key);
+        if (!(n instanceof Integer)) throw new JSONException("Expected integer " + key);
+        return (Integer) n;
+    }
+
+    static String text(JSONObject obj, String key) throws JSONException {
+        Object value = obj.get(key);
+        if (!(value instanceof String)) throw new JSONException("Expected text " + key);
+        return (String) value;
+    }
+
+    private static void readMeasurement(JSONObject obj, ColorEntry entry) throws JSONException {
+        if (obj.has("device")) {
+            JSONObject d = obj.getJSONObject("device");
+            entry.device = new JSONObject().put("manufacturer", text(d, "manufacturer"))
+                    .put("model", text(d, "model")).put("camera", text(d, "camera"));
+            entry.appVersion = text(obj, "appVersion");
+            entry.sampleSize = integer(obj, "sampleSize");
+            if (entry.sampleSize < 1 || entry.sampleSize > 41 || entry.sampleSize % 2 == 0
+                    || !(obj.get("flash") instanceof Boolean)) throw new JSONException("Bad capture settings");
+            entry.flash = obj.getBoolean("flash");
+        } else if (obj.has("flash") || obj.has("sampleSize") || obj.has("appVersion")) {
+            throw new JSONException("Missing device");
+        }
+        if (!obj.has("original")) {
+            if (entry.wb != null && (obj.getJSONObject("wb").has("reference")
+                    || obj.getJSONObject("wb").has("measured"))) throw new JSONException("Missing source");
+            return; // Early history records contain gains only.
+        }
+        entry.original = text(obj, "original");
+        if (entry.wb == null || !entry.original.matches("#[0-9a-fA-F]{6}"))
+            throw new JSONException("Bad source");
+        JSONObject wb = obj.getJSONObject("wb");
+        String ref = text(wb, "reference");
+        JSONArray rgb = wb.getJSONArray("measured");
+        if (!java.util.Arrays.asList(REFERENCES).contains(ref) || rgb.length() != 3)
+            throw new JSONException("Invalid reference");
+        for (int i = 0; i < 3; i++) {
+            if (!(rgb.get(i) instanceof Integer) || rgb.getInt(i) < 0 || rgb.getInt(i) > 255)
+                throw new JSONException("Invalid reference channel");
+        }
+        entry.wb.put("reference", ref).put("measured", rgb);
     }
 
     static List<ColorEntry> fromJson(String json) throws JSONException {
@@ -148,6 +204,7 @@ final class ColorHistory {
                 JSONObject wb = obj.getJSONObject("wb");
                 entry.wb = gains(wb.getDouble("r"), wb.getDouble("g"), wb.getDouble("b"));
             }
+            readMeasurement(obj, entry);
             result.add(entry);
         }
         return result;
