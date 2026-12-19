@@ -2,7 +2,10 @@ package net.basov.whatcoloristhis;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.ImageFormat;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
@@ -11,6 +14,8 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.hardware.display.DisplayManager;
 import android.media.Image;
@@ -23,6 +28,7 @@ import android.util.Size;
 import android.view.Display;
 import android.view.Surface;
 import android.view.TextureView;
+import android.widget.Toast;
 
 import java.util.Arrays;
 
@@ -49,6 +55,11 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private Size sampleSize;
     private Surface previewSurface;
     private Handler bgHandler;
+
+    private boolean canLock;
+    private WhiteBalance balance;
+    private volatile WhiteBalance pending;
+    private long lockedAt;
 
     private boolean hasFlash;
     private boolean isFlashOn;
@@ -141,6 +152,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 backCameraId = id;
                 Integer orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 sensorOrientation = orientation == null ? 0 : orientation;
+                canLock = Boolean.TRUE.equals(chars.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE));
                 hasFlash = Boolean.TRUE.equals(chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
                 break;
             }
@@ -238,18 +250,101 @@ final class CameraController implements TextureView.SurfaceTextureListener,
             if (now - lastSampleTime < SAMPLE_INTERVAL_MS) return;
             lastSampleTime = now;
 
-            int color = ColorSampler.sampleCenter(image, settings.sampleHalfSize());
+            WhiteBalance reference = pending;
+            long timestamp = image.getTimestamp();
+            int color = ColorSampler.sampleCenter(image, reference == null ? settings.sampleHalfSize() : 10);
 
             activity.runOnUiThread(() -> {
                 if (!isResumed || cameraDevice == null || reader != imageReader) return;
-                activity.showSample(color, hasFlash);
+                if (reference != pending) return;
+                if (reference != null) {
+                    if (timestamp >= lockedAt && reference.add(color)) finishBalance(reference);
+                    return;
+                }
+                activity.showSample(balance == null ? color : balance.apply(color), hasFlash, canLock);
             });
         } finally {
             image.close();
         }
     }
 
+    void whiteBalanceClicked() {
+        if (pending != null || balance != null) {
+            resetBalance();
+            return;
+        }
+        CameraCaptureSession session = captureSession;
+        activity.offerWhiteBalance(() -> {
+            if (session == null || session != captureSession || !canLock) return;
+            WhiteBalance reference = new WhiteBalance();
+            lockedAt = Long.MAX_VALUE;
+            pending = reference;
+            activity.showWhiteBalance(true, false);
+            try {
+                previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, true);
+                session.setRepeatingRequest(previewBuilder.build(), new CameraCaptureSession.CaptureCallback() {
+                    @Override
+                    public void onCaptureCompleted(CameraCaptureSession source, CaptureRequest request,
+                                                   TotalCaptureResult result) {
+                        if (pending != reference || lockedAt != Long.MAX_VALUE) return;
+                        Long time = result.get(CaptureResult.SENSOR_TIMESTAMP);
+                        if (time != null && Boolean.TRUE.equals(result.get(CaptureResult.CONTROL_AWB_LOCK))) {
+                            lockedAt = time;
+                        }
+                    }
+                }, null);
+                textureView.postDelayed(() -> {
+                    if (pending == reference) balanceFailed();
+                }, 4000);
+            } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
+                balanceFailed();
+            }
+        });
+    }
+
+    private void finishBalance(WhiteBalance reference) {
+        // Keep AWB locked without requesting further frame metadata.
+        try {
+            captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
+            balanceFailed();
+            return;
+        }
+        balance = reference;
+        pending = null;
+        ColorMatrix matrix = new ColorMatrix();
+        matrix.setScale(balance.r, balance.g, balance.b, 1);
+        Paint paint = new Paint();
+        paint.setColorFilter(new ColorMatrixColorFilter(matrix));
+        textureView.setLayerPaint(paint);
+        activity.showWhiteBalance(false, true);
+    }
+
+    private void balanceFailed() {
+        resetBalance();
+        Toast.makeText(activity, "Cannot calibrate. Check the light and try again.", Toast.LENGTH_LONG).show();
+    }
+
+    private void resetBalance() {
+        if (pending == null && balance == null) return;
+        try {
+            previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, false);
+            captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+            clearBalance();
+            activity.showWhiteBalance(false, false);
+        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
+            cameraFailed();
+        }
+    }
+
+    private void clearBalance() {
+        pending = null;
+        balance = null;
+        textureView.setLayerPaint(null);
+    }
+
     void toggleFlash() {
+        resetBalance();
         if (!hasFlash || cameraDevice == null || previewBuilder == null || captureSession == null) return;
         int mode = isFlashOn ? CaptureRequest.FLASH_MODE_OFF : CaptureRequest.FLASH_MODE_TORCH;
         try {
@@ -268,6 +363,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     }
 
     private void closeCamera() {
+        clearBalance();
         isFlashOn = false;
         activity.resetPreviewUi();
         previewBuilder = null;

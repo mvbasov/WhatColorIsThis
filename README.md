@@ -17,6 +17,25 @@ The project was inspired by [CameraColorPicker](https://github.com/tvbarthel/Cam
 - Switch to left-handed mode to mirror the controls. Adjust the radius
   of the button arc from 100 to 220 dp.
 
+## Optional white balance
+
+Auto white balance is the default. The **WB** button appears above Settings
+if the camera supports white balance lock.
+
+1. Put a piece of plain white printer paper beside the object in the same light.
+   Keep glare, shadows and printed marks away from the center.
+2. Aim at the paper. Let the preview settle, then tap **WB** and **Calibrate**.
+3. Hold still until **WB✓** appears. Remove the paper and sample the object.
+
+The app locks white balance and uses five stable 21 × 21 pixel samples
+to make the paper look neutral. Exposure stays automatic. The correction
+applies to the preview, readout, copied values and new captures.
+Tinted paper or optical brighteners can introduce a color cast.
+
+Tap **WB** to cancel or reset. Changing the torch or closing the camera
+also resets calibration. Calibrate again when the lighting changes.
+If calibration times out, try more even light and avoid bright reflections.
+
 ## Color history
 
 History holds up to 50 colors. Saving a new color when history is full

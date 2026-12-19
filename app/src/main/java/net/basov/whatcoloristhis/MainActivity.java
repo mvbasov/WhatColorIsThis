@@ -2,6 +2,7 @@ package net.basov.whatcoloristhis;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
     private ImageButton captureButton;
     private ImageButton flashButton;
     private ImageButton configButton;
+    private TextView wbButton;
 
     private boolean permissionRequested = false;
     // Camera samples are opaque, so transparent means no sample yet.
@@ -122,6 +124,14 @@ public class MainActivity extends Activity {
         configButton.setOnClickListener(v -> new SettingsDialog(this, settings, reticle).show());
         root.addView(configButton);
 
+        wbButton = new TextView(this);
+        wbButton.setGravity(Gravity.CENTER);
+        wbButton.setTextSize(15);
+        wbButton.setTypeface(Typeface.DEFAULT_BOLD);
+        styleButton(wbButton, false);
+        wbButton.setOnClickListener(v -> camera.whiteBalanceClicked());
+        root.addView(wbButton);
+
         resetPreviewUi();
         applyButtonLayout();
         setContentView(root);
@@ -139,13 +149,17 @@ public class MainActivity extends Activity {
         int pad = dp(primary ? 14 : 13);
         btn.setPadding(pad, pad, pad, pad);
 
+        styleButton(btn, primary);
+        return btn;
+    }
+
+    private void styleButton(View btn, boolean primary) {
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(primary ? 0xE62E3440 : 0xCC1A1A1A);
         circle.setStroke(dp(primary ? 2 : 1), primary ? 0xFFFFFFFF : 0x88FFFFFF);
         btn.setBackground(circle);
         btn.setElevation(dp(6));
-        return btn;
     }
 
     int maxArcRadiusDp() {
@@ -185,6 +199,10 @@ public class MainActivity extends Activity {
         setHorizontalMargin(cfgLp, !isLeftHand, dp(edgePad));
         cfgLp.bottomMargin = dp(edgePad);
         configButton.setLayoutParams(cfgLp);
+
+        FrameLayout.LayoutParams wbLp = new FrameLayout.LayoutParams(cfgLp);
+        wbLp.bottomMargin += dp(CONFIG_BUTTON_DP + BUTTON_GAP_DP);
+        wbButton.setLayoutParams(wbLp);
     }
 
     private void setHorizontalMargin(FrameLayout.LayoutParams lp, boolean fromStart, int px) {
@@ -229,13 +247,32 @@ public class MainActivity extends Activity {
     }
 
     void resetPreviewUi() {
-        displayedColor = Color.TRANSPARENT;
+        wbButton.setVisibility(View.GONE);
+        showWhiteBalance(false, false);
         flashButton.setVisibility(View.GONE);
         showFlashState(false);
-        infoPill.setEnabled(false);
+    }
+
+    void offerWhiteBalance(Runnable start) {
+        new AlertDialog.Builder(this)
+                .setTitle("White balance")
+                .setMessage("Place plain white printer paper beside the object in the same light. "
+                        + "Center the crosshair on a clean area without glare or shadows. "
+                        + "Hold still until WB turns green. Tap WB again to reset.")
+                .setPositiveButton("Calibrate", (d, i) -> start.run())
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    void showWhiteBalance(boolean pending, boolean active) {
+        wbButton.setText(pending ? "…" : active ? "WB✓" : "WB");
+        wbButton.setTextColor(active ? 0xFF88FFAA : Color.WHITE);
+        wbButton.setContentDescription(pending ? "Cancel white balance calibration"
+                : active ? "Reset white balance" : "Calibrate white balance");
+        displayedColor = Color.TRANSPARENT;
         captureButton.setEnabled(false);
+        infoPill.setEnabled(false);
         colorSwatch.setBackgroundColor(Color.TRANSPARENT);
-        hexLabel.setText("Waiting for camera…");
+        hexLabel.setText(pending ? "Hold still…" : "Waiting for camera…");
     }
 
     void showCameraError() {
@@ -243,9 +280,10 @@ public class MainActivity extends Activity {
         infoPill.setEnabled(true);
     }
 
-    void showSample(int color, boolean hasFlash) {
+    void showSample(int color, boolean hasFlash, boolean canLock) {
         if (color == displayedColor) return;
         if (displayedColor == Color.TRANSPARENT) {
+            if (canLock) wbButton.setVisibility(View.VISIBLE);
             if (hasFlash) flashButton.setVisibility(View.VISIBLE);
             infoPill.setEnabled(true);
             captureButton.setEnabled(true);

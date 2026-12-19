@@ -1,0 +1,38 @@
+package net.basov.whatcoloristhis;
+
+import android.graphics.Color;
+
+public final class WhiteBalanceTest {
+    private static void check(boolean ok) {
+        if (!ok) throw new AssertionError();
+    }
+
+    private static WhiteBalance calibrate(int paper) {
+        WhiteBalance wb = new WhiteBalance();
+        for (int i = 0; i < 4; i++) check(!wb.add(paper));
+        check(wb.add(paper));
+        return wb;
+    }
+
+    public static void main(String[] args) {
+        int gray = Color.rgb(180, 180, 180);
+        int warm = Color.rgb(200, 180, 160);
+        int cool = Color.rgb(160, 180, 200);
+        check(calibrate(gray).apply(warm) == warm);
+        check(calibrate(warm).apply(warm) == gray);
+        check(calibrate(cool).apply(cool) == gray);
+        check(calibrate(warm).apply(Color.rgb(100, 90, 80)) == Color.rgb(90, 90, 90));
+        check(calibrate(warm).apply(Color.rgb(0, 40, 250)) == Color.rgb(0, 40, 255));
+        for (int bad : new int[]{0xff303030, 0xffffeedd, 0xffcc5555}) {
+            WhiteBalance wb = new WhiteBalance();
+            for (int i = 0; i < 4; i++) check(!wb.add(gray));
+            for (int i = 0; i < 6; i++) check(!wb.add(bad));
+            check(!wb.add(gray));
+        }
+        WhiteBalance moving = new WhiteBalance();
+        for (int i = 0; i < 10; i++) check(!moving.add(i % 2 == 0 ? warm : cool));
+        for (int i = 0; i < 3; i++) check(!moving.add(cool));
+        check(moving.add(cool));
+        System.out.println("White balance tests passed.");
+    }
+}
