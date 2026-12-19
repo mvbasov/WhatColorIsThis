@@ -145,20 +145,18 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
     private void showActions(int position) {
         ColorEntry entry = history.get(position);
         String hex = ColorUtils.hex(entry.color);
-        String[] actions = {"Edit (HSL / RGB)", "Rename", "Details", "Export item", "Share", "Delete"};
+        String[] actions = {"Rename", "Details", "Export item", "Share", "Delete"};
         new AlertDialog.Builder(activity)
                 .setTitle(entry.name + " (" + hex + ")")
                 .setItems(actions, (d, which) -> {
                     if (which == 0) {
-                        new ColorEditorDialog(activity).show(entry, history, historyStore, this::refresh);
-                    } else if (which == 1) {
                         rename(entry);
-                    } else if (which == 2) {
+                    } else if (which == 1) {
                         new AlertDialog.Builder(activity).setTitle(entry.name)
                                 .setMessage(details(entry)).setPositiveButton("Close", null).show();
-                    } else if (which == 3 || which == 4) {
-                        sendItem(entry, which == 4);
-                    } else if (which == 5) {
+                    } else if (which == 2 || which == 3) {
+                        sendItem(entry, which == 3);
+                    } else if (which == 4) {
                         confirmDelete(position, entry.name, hex);
                     }
                 })
@@ -212,6 +210,11 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                     Toast.LENGTH_LONG).show();
             return;
         }
+        ColorEntry saved = ColorHistory.find(history, entry.id);
+        if (saved != null) {
+            Toast.makeText(activity, "Already saved as " + saved.name, Toast.LENGTH_LONG).show();
+            return;
+        }
         String warning = history.size() >= ColorHistory.LIMIT ? "\n\nThis removes the last item." : "";
         new AlertDialog.Builder(activity).setTitle("Import color?")
                 .setMessage(entry.name + "\n" + details(entry) + warning)
@@ -243,7 +246,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                     + "\nSample " + e.sampleSize + " × " + e.sampleSize + " px"
                     + "\nWhatColorIsThis " + e.appVersion;
         }
-        return text;
+        return text + "\n\nID " + e.id;
     }
 
     private void rename(ColorEntry entry) {
@@ -255,8 +258,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                 .setView(input)
                 .setPositiveButton("Save", (d, w) -> {
                     String name = input.getText().toString().trim();
-                    long now = System.currentTimeMillis();
-                    entry.name = name.isEmpty() ? ColorHistory.formatTimestamp(now) : name;
+                    entry.name = name.isEmpty() ? ColorHistory.formatTimestamp(entry.timestamp) : name;
                     saveChanges();
                 })
                 .setNegativeButton("Cancel", null)
@@ -332,37 +334,34 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
             return;
         }
 
-        int replaceCount = Math.min(ColorHistory.LIMIT, imported.size());
-        int mergeCount = Math.min(Math.max(0, ColorHistory.LIMIT - history.size()), imported.size());
-        String message = "Clipboard entries: " + imported.size() + "\nHistory limit: " + ColorHistory.LIMIT;
+        List<ColorEntry> merge = ColorHistory.prepareImport(history, imported, false);
+        List<ColorEntry> replace = ColorHistory.prepareImport(history, imported, true);
+        String message = "Unique measurements: " + imported.size()
+                + "\nHistory limit: " + ColorHistory.LIMIT
+                + "\nExisting IDs keep their saved values and names.";
         AlertDialog.Builder prompt = new AlertDialog.Builder(activity)
                 .setTitle("Import colors?")
                 .setNegativeButton("Cancel", null);
-
-        if (history.isEmpty()) {
-            message += "\n\nImport the first " + replaceCount + " entries.";
-            prompt.setPositiveButton("Import", (d, w) ->
-                    applyImport(imported, replaceCount, false));
+        if (!merge.isEmpty()) {
+            message += "\n\nAdd " + merge.size() + " new measurements.";
+            prompt.setPositiveButton(history.isEmpty() ? "Import" : "Merge",
+                    (d, w) -> applyImport(merge, false));
         } else {
-            if (mergeCount > 0) {
-                message += "\n\nMerge adds the first " + mergeCount + " and keeps all saved colors.";
-                prompt.setPositiveButton("Merge", (d, w) ->
-                        applyImport(imported, mergeCount, false));
-            } else {
-                message += "\n\nHistory is full. Remove entries before merging.";
-            }
-            message += "\n\nReplace deletes all " + history.size()
-                    + " saved entries and imports the first " + replaceCount + ".";
-            prompt.setNeutralButton("Replace", (d, w) ->
-                    applyImport(imported, replaceCount, true));
+            message += history.size() >= ColorHistory.LIMIT
+                    ? "\n\nHistory is full." : "\n\nAll measurements are already saved.";
+        }
+        if (!history.isEmpty()) {
+            message += "\n\nReplace keeps only the first " + replace.size()
+                    + " unique clipboard IDs and deletes all other measurements.";
+            prompt.setNeutralButton("Replace", (d, w) -> applyImport(replace, true));
         }
         prompt.setMessage(message).show();
     }
 
-    private void applyImport(List<ColorEntry> imported, int count, boolean replace) {
+    private void applyImport(List<ColorEntry> imported, boolean replace) {
         if (replace) history.clear();
-        history.addAll(0, imported.subList(0, count));
+        history.addAll(0, imported);
         saveChanges();
-        Toast.makeText(activity, "Colors imported: " + count, Toast.LENGTH_SHORT).show();
+        Toast.makeText(activity, "Colors imported: " + imported.size(), Toast.LENGTH_SHORT).show();
     }
 }

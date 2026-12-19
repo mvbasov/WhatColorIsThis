@@ -22,15 +22,12 @@ public final class MeasurementTest {
     }
 
     public static void main(String[] args) throws Exception {
-        ColorEntry sample = new ColorEntry(0xffb4875a, "Дуб · Oak", 1797704130000L);
-        sample.original = "#C88750";
-        sample.wb = ColorHistory.gains(0.9f, 1, 1.125f).put("reference", "photo_grey_18")
+        JSONObject wb = ColorHistory.gains(0.9f, 1, 1.125f).put("reference", "photo_grey_18")
                 .put("measured", new JSONArray("[200,180,160]"));
-        sample.device = new JSONObject().put("manufacturer", "Example")
+        JSONObject device = new JSONObject().put("manufacturer", "Example")
                 .put("model", "Phone").put("camera", "0");
-        sample.flash = true;
-        sample.sampleSize = 21;
-        sample.appVersion = "2.14.0";
+        ColorEntry sample = new ColorEntry(java.util.UUID.randomUUID(), 0xffb4875a, "Дуб · Oak",
+                1797704130000L, wb, "#C88750", device, "2.14.0", true, 21);
         String block = ColorHistory.exportItem(sample);
         String json = block.substring(block.indexOf('{'), block.lastIndexOf('}') + 1);
         for (String input : List.of(block, json, block.replace("\n", "\r\n"))) {
@@ -47,10 +44,17 @@ public final class MeasurementTest {
         store.save(List.of(sample));
         List<ColorEntry> saved = ColorHistory.parseStored(store.storedValue());
         check(ColorHistory.exportItem(ColorHistory.fromJson(ColorHistory.toJson(saved)).get(0)).equals(block));
-        ColorEntry edited = saved.get(0);
-        edited.updateColor(0xffabcdef, 100);
-        check(edited.wb == null && edited.device == null && edited.original == null);
-        check(!ColorHistory.exportItem(edited).contains("sampleSize"));
+        ColorEntry renamed = saved.get(0);
+        renamed.name = "Wood";
+        store.save(saved);
+        ColorEntry copy = ColorHistory.parseStored(store.storedValue()).get(0);
+        check(copy.id.equals(sample.id) && copy.timestamp == sample.timestamp);
+        check(copy.name.equals("Wood") && copy.wb.getDouble("r") == (double) 0.9f);
+        check(copy.original.equals(sample.original) && copy.color == sample.color);
+        for (Object id : List.of("", "bad", 123, "1-2-3-4-5", "00000000-0000-0000-0000-000000000000"))
+            reject(new JSONObject(json).put("id", id).toString());
+        check(ColorHistory.importItem(new JSONObject(json).put("id",
+                sample.id.toString().toUpperCase(java.util.Locale.ROOT)).toString()).id.equals(sample.id));
         ColorEntry legacy = new ColorEntry(0xff146382, "Blue", 1);
         check(ColorHistory.importItem(ColorHistory.exportItem(legacy)).wb == null);
         reject(block + "\n" + block);

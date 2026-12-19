@@ -8,12 +8,16 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.UUID;
 
 final class ColorHistory {
     static final String[] REFERENCES = {"paper", "photo_white", "photo_grey_18"};
@@ -29,29 +33,61 @@ final class ColorHistory {
     }
 
     static final class ColorEntry {
-        int color;
+        final UUID id;
+        final int color;
+        final long timestamp;
+        final JSONObject wb, device;
+        final String original, appVersion;
+        final boolean flash;
+        final int sampleSize;
         String name;
-        long timestamp;
-        JSONObject wb, device;
-        String original, appVersion;
-        boolean flash;
-        int sampleSize;
-
-        void updateColor(int value, long now) {
-            if (color == value) return;
-            color = value;
-            timestamp = now;
-            wb = device = null;
-            original = appVersion = null;
-            flash = false;
-            sampleSize = 0;
-        }
 
         ColorEntry(int color, String name, long timestamp) {
+            this(UUID.randomUUID(), color, name, timestamp, null, null, null, null, false, 0);
+        }
+
+        ColorEntry(UUID id, int color, String name, long timestamp, JSONObject wb, String original,
+                   JSONObject device, String appVersion, boolean flash, int sampleSize) {
+            this.id = id;
             this.color = color;
             this.name = name;
             this.timestamp = timestamp;
+            this.wb = wb;
+            this.original = original;
+            this.device = device;
+            this.appVersion = appVersion;
+            this.flash = flash;
+            this.sampleSize = sampleSize;
         }
+    }
+
+    // Old backups lack IDs. Use the same key on every read, even after a rename.
+    // The occurrence number preserves repeated captures in a single legacy list.
+    private static UUID legacyId(int color, long timestamp, HashMap<String, Integer> occurrences) {
+        String key = ColorUtils.hex(color) + "/" + timestamp;
+        int occurrence = occurrences.getOrDefault(key, 0);
+        occurrences.put(key, occurrence + 1);
+        return UUID.nameUUIDFromBytes((key + "/" + occurrence).getBytes(StandardCharsets.UTF_8));
+    }
+
+    static ColorEntry find(List<ColorEntry> history, UUID id) {
+        for (ColorEntry entry : history) if (entry.id.equals(id)) return entry;
+        return null;
+    }
+
+    // Resolve matches before the size limit. Replace may reorder existing
+    // records, but data from the clipboard cannot rewrite a local measurement.
+    static List<ColorEntry> prepareImport(List<ColorEntry> history, List<ColorEntry> incoming,
+                                          boolean replace) {
+        List<ColorEntry> result = new ArrayList<>();
+        int room = LIMIT - (replace ? 0 : history.size());
+        for (ColorEntry entry : incoming) {
+            if (result.size() >= room) break;
+            ColorEntry saved = find(history, entry.id);
+            if (saved == null) result.add(entry);
+            else if (replace) result.add(saved);
+        }
+        return result;
     }
 
     static synchronized String formatTimestamp(long millis) {
@@ -78,9 +114,11 @@ final class ColorHistory {
         if (raw.isEmpty()) return result;
         long now = System.currentTimeMillis();
         String name = formatTimestamp(now);
+        HashMap<String, Integer> occurrences = new HashMap<>();
         for (String part : raw.split(",", -1)) {
             int color = Integer.parseInt(part.trim());
-            result.add(new ColorEntry(color, name, now));
+            result.add(new ColorEntry(legacyId(color, -1, occurrences), color, name, now,
+                    null, null, null, null, false, 0));
         }
         return result;
     }
@@ -112,6 +150,7 @@ final class ColorHistory {
 
     private static JSONObject encode(ColorEntry e, boolean forExport) throws JSONException {
         JSONObject obj = new JSONObject();
+        obj.put("id", e.id.toString());
         obj.put("name", e.name);
         obj.put("hex", ColorUtils.hex(e.color));
         if (forExport) {
@@ -154,28 +193,20 @@ final class ColorHistory {
         return (String) value;
     }
 
-    private static void readMeasurement(JSONObject obj, ColorEntry entry) throws JSONException {
-        if (obj.has("device")) {
-            JSONObject d = obj.getJSONObject("device");
-            entry.device = new JSONObject().put("manufacturer", text(d, "manufacturer"))
-                    .put("model", text(d, "model")).put("camera", text(d, "camera"));
-            entry.appVersion = text(obj, "appVersion");
-            entry.sampleSize = integer(obj, "sampleSize");
-            if (entry.sampleSize < 1 || entry.sampleSize > 41 || entry.sampleSize % 2 == 0
-                    || !(obj.get("flash") instanceof Boolean)) throw new JSONException("Bad capture settings");
-            entry.flash = obj.getBoolean("flash");
-        } else if (obj.has("flash") || obj.has("sampleSize") || obj.has("appVersion")) {
-            throw new JSONException("Missing device");
+    private static JSONObject readBalance(JSONObject obj) throws JSONException {
+        if (!obj.has("wb")) {
+            if (obj.has("original")) throw new JSONException("Missing WB");
+            return null;
         }
-        if (!obj.has("original")) {
-            if (entry.wb != null && (obj.getJSONObject("wb").has("reference")
-                    || obj.getJSONObject("wb").has("measured"))) throw new JSONException("Missing source");
-            return; // Early history records contain gains only.
-        }
-        entry.original = text(obj, "original");
-        if (entry.wb == null || !entry.original.matches("#[0-9a-fA-F]{6}"))
-            throw new JSONException("Bad source");
         JSONObject wb = obj.getJSONObject("wb");
+        if (!(wb.get("r") instanceof Number) || !(wb.get("g") instanceof Number)
+                || !(wb.get("b") instanceof Number)) throw new JSONException("Invalid gains");
+        JSONObject clean = gains(wb.getDouble("r"), wb.getDouble("g"), wb.getDouble("b"));
+        if (!obj.has("original")) {
+            if (wb.has("reference") || wb.has("measured")) throw new JSONException("Missing source");
+            return clean;
+        }
+        if (!text(obj, "original").matches("#[0-9a-fA-F]{6}")) throw new JSONException("Bad source");
         String ref = text(wb, "reference");
         JSONArray rgb = wb.getJSONArray("measured");
         if (!java.util.Arrays.asList(REFERENCES).contains(ref) || rgb.length() != 3)
@@ -184,7 +215,7 @@ final class ColorHistory {
             if (!(rgb.get(i) instanceof Integer) || rgb.getInt(i) < 0 || rgb.getInt(i) > 255)
                 throw new JSONException("Invalid reference channel");
         }
-        entry.wb.put("reference", ref).put("measured", rgb);
+        return clean.put("reference", ref).put("measured", rgb);
     }
 
     static List<ColorEntry> fromJson(String json) throws JSONException {
@@ -192,14 +223,17 @@ final class ColorHistory {
         JSONArray arr = new JSONArray(input);
         if (input.nextClean() != 0) throw new JSONException("Unexpected data after history");
         List<ColorEntry> result = new ArrayList<>();
+        HashSet<UUID> seen = new HashSet<>();
+        HashMap<String, Integer> occurrences = new HashMap<>();
         for (int i = 0; i < arr.length(); i++) {
-            JSONObject obj = arr.getJSONObject(i);
-            result.add(decode(obj));
+            ColorEntry entry = decode(arr.getJSONObject(i), occurrences);
+            if (seen.add(entry.id)) result.add(entry);
         }
         return result;
     }
 
-    private static ColorEntry decode(JSONObject obj) throws JSONException {
+    private static ColorEntry decode(JSONObject obj, HashMap<String, Integer> occurrences)
+            throws JSONException {
         int color;
         if (obj.has("hex")) {
             color = Color.parseColor(obj.getString("hex"));
@@ -211,15 +245,35 @@ final class ColorHistory {
         long ts = obj.optLong("timestamp", System.currentTimeMillis());
         String name = obj.optString("name", "");
         if (name.trim().isEmpty()) name = formatTimestamp(ts);
-        ColorEntry entry = new ColorEntry(color, name, ts);
-        if (obj.has("wb")) {
-            JSONObject wb = obj.getJSONObject("wb");
-            if (!(wb.get("r") instanceof Number) || !(wb.get("g") instanceof Number)
-                    || !(wb.get("b") instanceof Number)) throw new JSONException("Invalid gains");
-            entry.wb = gains(wb.getDouble("r"), wb.getDouble("g"), wb.getDouble("b"));
+        UUID id;
+        if (obj.has("id")) {
+            String value = text(obj, "id");
+            if (value.length() != 36) throw new JSONException("Invalid measurement ID");
+            id = UUID.fromString(value);
+            if (!id.toString().equalsIgnoreCase(value)
+                    || (id.getMostSignificantBits() == 0 && id.getLeastSignificantBits() == 0))
+                throw new JSONException("Invalid measurement ID");
+        } else {
+            id = legacyId(color, obj.optLong("timestamp", -1), occurrences);
         }
-        readMeasurement(obj, entry);
-        return entry;
+        JSONObject device = null;
+        String appVersion = null;
+        int size = 0;
+        boolean flash = false;
+        if (obj.has("device")) {
+            JSONObject d = obj.getJSONObject("device");
+            device = new JSONObject().put("manufacturer", text(d, "manufacturer"))
+                    .put("model", text(d, "model")).put("camera", text(d, "camera"));
+            appVersion = text(obj, "appVersion");
+            size = integer(obj, "sampleSize");
+            if (size < 1 || size > 41 || size % 2 == 0 || !(obj.get("flash") instanceof Boolean))
+                throw new JSONException("Bad capture settings");
+            flash = obj.getBoolean("flash");
+        } else if (obj.has("flash") || obj.has("sampleSize") || obj.has("appVersion")) {
+            throw new JSONException("Missing device");
+        }
+        return new ColorEntry(id, color, name, ts, readBalance(obj), obj.optString("original", null),
+                device, appVersion, flash, size);
     }
 
     private static final String FENCE = "```whatcoloristhis\n";
@@ -246,6 +300,6 @@ final class ColorHistory {
                 || obj.getLong("timestamp") < 0 || obj.getLong("timestamp") > 8640000000000000L
                 || text(obj, "name").trim().isEmpty() || !text(obj, "hex").matches("#[0-9a-fA-F]{6}"))
             throw new JSONException("Invalid measurement");
-        return decode(obj);
+        return decode(obj, new HashMap<>());
     }
 }

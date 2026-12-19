@@ -13,7 +13,8 @@ not save photos or videos.
 Local storage
 
 The app stores your settings and up to 50 colors in its private storage.
-Each saved color includes a name and a timestamp. Captures also include
+Each saved color includes a name, timestamp and measurement ID.
+The ID identifies one record and is included in exports. Captures also include
 the phone manufacturer and model, camera ID, torch setting, sample size
 and app version. Calibrated colors include the original RGB, reference
 type, reference RGB and white balance gains. You can delete individual

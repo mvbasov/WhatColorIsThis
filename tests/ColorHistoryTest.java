@@ -13,13 +13,7 @@ public final class ColorHistoryTest {
     public static void main(String[] args) throws JSONException {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         checkTimestamp();
-        ColorEntry sample = new ColorEntry(0xffb4875a, "Oak", 7);
-        sample.wb = ColorHistory.gains(0.9f, 1, 1.125f);
-        ColorEntry copy = ColorHistory.fromJson(ColorHistory.toJson(List.of(sample))).get(0);
-        copy.updateColor(copy.color, 8);
-        check(copy.timestamp == 7 && copy.wb.getDouble("r") == (double) 0.9f, "Keep exact gains");
-        copy.updateColor(0xff112233, 9);
-        check(copy.wb == null && copy.timestamp == 9, "Clear calibration after edit");
+        checkIdentity();
         checkExport();
         checkCompactStorage();
         checkLegacyFormats();
@@ -45,6 +39,42 @@ public final class ColorHistoryTest {
             TimeZone.setDefault(original);
         }
         check(ColorHistory.formatTimestamp(0).equals("1970-01-01 00:00:00"), "Return to UTC");
+    }
+
+    private static void checkIdentity() throws JSONException {
+        ColorEntry a = new ColorEntry(0xffb4875a, "Oak", 7);
+        ColorEntry b = new ColorEntry(a.color, a.name, a.timestamp);
+        check(!a.id.equals(b.id), "Independent captures of identical RGB");
+        String backup = ColorHistory.toJson(List.of(a, a, b));
+        List<ColorEntry> incoming = ColorHistory.fromJson(backup);
+        check(incoming.size() == 2 && incoming.get(1).id.equals(b.id), "Repeated ID in backup");
+        a.name = "Renamed";
+        check(ColorHistory.find(List.of(a), ColorHistory.importItem(
+                ColorHistory.exportItem(incoming.get(0))).id) == a, "Single duplicate");
+        List<ColorEntry> merged = ColorHistory.prepareImport(List.of(a), incoming, false);
+        check(merged.size() == 1 && merged.get(0).id.equals(b.id), "Merge ignores saved IDs");
+        check(ColorHistory.prepareImport(incoming, incoming, false).isEmpty(), "Repeated merge");
+        JSONObject changed = new JSONArray(backup).getJSONObject(0).put("hex", "#000000");
+        List<ColorEntry> conflict = ColorHistory.fromJson(new JSONArray().put(changed).toString());
+        check(ColorHistory.prepareImport(List.of(a), conflict, true).get(0) == a,
+                "Replace cannot change a saved measurement or name");
+        List<ColorEntry> full = new java.util.ArrayList<>();
+        full.add(a);
+        while (full.size() < 49) full.add(new ColorEntry(a.color, "x", 7));
+        check(ColorHistory.prepareImport(full, incoming, false).get(0).id.equals(b.id),
+                "Skip duplicates before enforcing the capacity");
+        full.add(b);
+        check(ColorHistory.prepareImport(full, incoming, false).isEmpty(), "History full");
+
+        String old = "{\"hex\":\"#B4875A\",\"timestamp\":7,\"name\":\"Oak\"}";
+        List<ColorEntry> migrated = ColorHistory.fromJson("[" + old + "," + old + "]");
+        check(!migrated.get(0).id.equals(migrated.get(1).id), "Keep repeated legacy rows");
+        check(ColorHistory.importItem(new JSONObject(old).put("version", 1).toString()).id
+                .equals(migrated.get(0).id), "Legacy item matches first backup row");
+        check(ColorHistory.prepareImport(migrated, ColorHistory.fromJson(
+                "[" + old + "," + old + "]"), false).isEmpty(), "Stable legacy IDs");
+        check(ColorHistory.parseStored("-1,-1").get(1).id.equals(
+                ColorHistory.parseStored("-1,-1").get(1).id), "Stable legacy list IDs");
     }
 
     private static void checkExport() throws JSONException {

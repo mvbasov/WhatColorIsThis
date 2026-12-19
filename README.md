@@ -47,13 +47,13 @@ History holds up to 50 colors. Saving a new color when history is full
 removes the oldest entry. The default name is the capture date and time.
 
 - Tap a saved color to copy its HEX and RGB values.
-- Press and hold a color to view details, edit, rename, export, share or delete it.
-- In the editor, adjust the RGB or HSL sliders. Tap **Next 30°** to advance
-  hue to the next multiple of 30°. From 330° through 359° it wraps to 0°.
-  The slider's 360° is equivalent to 0°, so the next step is 30°.
-- Tap **50 / 100%** to raise saturation to 50% or 100%, then cycle between
-  them. Tap **50%** beside lightness to set it to 50%.
-- Tap **Save** to update the entry or **Save as New** to keep both versions.
+- Press and hold a color to rename it, view details, export, share or delete it.
+- Only the name can change. Clear the name to restore the capture date and time.
+  Create color variants separately and give each variant a new ID.
+
+Each capture gets a UUID, even if another capture has the same RGB and time.
+Find it in **Details**. Renaming preserves the ID, time and measurement data.
+Both the full backup and the single-item export include the ID.
 
 ### Export and import
 
@@ -62,14 +62,20 @@ backup before copying another history to the clipboard.
 
 Tap **Import JSON** to review how many entries fit before saving.
 
-- **Merge** keeps all saved colors and adds clipboard entries at the top
-  in their original order. Duplicate entries are kept. If history is full,
-  delete entries to make room before merging.
-- **Replace** deletes all saved colors and imports up to 50 entries.
+- **Merge** adds new IDs in clipboard order until the history is full.
+- **Replace** keeps only the first 50 distinct IDs in the clipboard.
+  It removes local records outside that selection.
 - **Cancel** leaves history unchanged.
 
-If history is empty, choose **Import** or **Cancel**. When only part of
-the clipboard list fits, the app takes entries from the start of the list.
+Both actions keep the local measurement and name for an ID already saved.
+If an ID occurs more than once in the clipboard, the first occurrence wins.
+A single-item import of an existing ID shows the saved name and stops.
+Deleting a record lets you import its ID again.
+
+Old records without IDs get repeatable IDs from the color and timestamp.
+Identical rows in a legacy backup use their occurrence number to stay distinct.
+An old individual export cannot distinguish such rows and matches the first.
+Save a fresh backup after upgrading to preserve the assigned IDs.
 
 ## Measurement history
 
@@ -83,8 +89,6 @@ Press and hold an entry and choose **Details**. The app shows gains to six
 decimal places. Export keeps the underlying values. The original sample
 comes from the camera preview before the app applies its correction.
 It is not sensor RAW data. Renaming keeps the capture time and details.
-Changing RGB or HSL to a different color clears the measurement details.
-**Save as New** creates a separate color without camera data.
 
 ### Transfer one item
 
@@ -138,6 +142,7 @@ The following example uses illustrative measurement data.
 ```whatcoloristhis
 {
   "version": 1,
+  "id": "9cfc8d86-24ad-48f0-8001-87cf6b2da432",
   "name": "Oak",
   "timestamp": 1797704130000,
   "hex": "#B4875A",
@@ -155,6 +160,7 @@ The following example uses illustrative measurement data.
 ```
 ````
 
+New exports include a UUID in `id`. Older blocks can omit it.
 Required fields are `version`, `name`, `timestamp` (Unix milliseconds) and
 `hex` (#RRGGBB). The app omits `original` and `wb` for uncalibrated captures.
 Reference IDs are `paper`, `photo_white` and `photo_grey_18`. Device, torch,
@@ -208,21 +214,20 @@ Dockerfile and rerun `./make_builder.sh`.
 The signed APK is in `app/build/outputs/apk/release/`.
 The version name and code are in [app/build.gradle](app/build.gradle).
 
-## Test color conversions and camera sampling
+## Test color formatting and camera sampling
 
 After building the Docker image, run `./test_colors.sh`. The tests use
 the image offline and mount the project read-only. To run directly with
 a local JDK 17 or newer, use `./test_colors.sh --local`.
 
-The tests check channel limits, known colors, every 24-bit RGB round trip
-and every integer HSL slider combination. Synthetic YUV frames cover point
+The tests check channel limits, HEX and RGB formatting, and white balance. Synthetic YUV frames cover point
 and rectangle sampling, padded rows, and both planar and interleaved
 chroma. These tests run before release signing outside the app module.
 
 ## Test color history and settings
 
 Run `./test_history.sh` to check JSON export and import, legacy data,
-invalid records, the 50-entry limit and reset behavior. The same command
+invalid records, ID matching, the 50-entry limit and reset behavior. The same command
 checks settings defaults, persistence and sampling sizes. If your builder
 predates the history tests, run `./make_builder.sh` once to update it.
 

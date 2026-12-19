@@ -35,6 +35,7 @@ import android.view.TextureView;
 import android.widget.Toast;
 
 import java.util.Arrays;
+import java.util.UUID;
 
 final class CameraController implements TextureView.SurfaceTextureListener,
         ImageReader.OnImageAvailableListener, DisplayManager.DisplayListener {
@@ -280,19 +281,20 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         }
     }
 
-    void recordCapture(ColorHistory.ColorEntry entry) throws JSONException {
-        entry.device = new JSONObject().put("manufacturer", Build.MANUFACTURER)
+    ColorHistory.ColorEntry recordCapture(int color, long now) throws JSONException {
+        JSONObject device = new JSONObject().put("manufacturer", Build.MANUFACTURER)
                 .put("model", Build.MODEL).put("camera", cameraDevice.getId());
-        entry.appVersion = BuildConfig.VERSION_NAME;
-        entry.flash = sampleFlash;
-        entry.sampleSize = sampleSizePx;
-        if (balance == null) return;
-        entry.original = ColorUtils.hex(original);
-        int ref = balance.measured();
-        entry.wb = ColorHistory.gains(balance.r, balance.g, balance.b)
-                .put("reference", ColorHistory.REFERENCES[settings.wbReference()])
-                .put("measured", new JSONArray().put((ref >> 16) & 255)
-                        .put((ref >> 8) & 255).put(ref & 255));
+        JSONObject wb = null;
+        if (balance != null) {
+            int ref = balance.measured();
+            wb = ColorHistory.gains(balance.r, balance.g, balance.b)
+                    .put("reference", ColorHistory.REFERENCES[settings.wbReference()])
+                    .put("measured", new JSONArray().put((ref >> 16) & 255)
+                            .put((ref >> 8) & 255).put(ref & 255));
+        }
+        return new ColorHistory.ColorEntry(UUID.randomUUID(), color, ColorHistory.formatTimestamp(now),
+                now, wb, wb == null ? null : ColorUtils.hex(original), device, BuildConfig.VERSION_NAME,
+                sampleFlash, sampleSizePx);
     }
 
     void whiteBalanceClicked() {
