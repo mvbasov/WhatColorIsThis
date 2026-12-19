@@ -102,23 +102,29 @@ final class ColorHistory {
         JSONArray arr = new JSONArray();
         for (ColorEntry e : history) {
             try {
-                JSONObject obj = new JSONObject();
-                obj.put("name", e.name);
-                obj.put("hex", ColorUtils.hex(e.color));
-                if (forExport) {
-                    obj.put("rgb", new JSONArray().put(Color.red(e.color))
-                            .put(Color.green(e.color)).put(Color.blue(e.color)));
-                }
-                obj.put("timestamp", e.timestamp);
-                obj.put("wb", e.wb).put("original", e.original);
-                if (e.device != null) {
-                    obj.put("device", e.device).put("flash", e.flash)
-                            .put("sampleSize", e.sampleSize).put("appVersion", e.appVersion);
-                }
-                arr.put(obj);
-            } catch (JSONException ignored) {}
+                arr.put(encode(e, forExport));
+            } catch (JSONException impossible) {
+                throw new IllegalStateException(impossible);
+            }
         }
         return arr;
+    }
+
+    private static JSONObject encode(ColorEntry e, boolean forExport) throws JSONException {
+        JSONObject obj = new JSONObject();
+        obj.put("name", e.name);
+        obj.put("hex", ColorUtils.hex(e.color));
+        if (forExport) {
+            obj.put("rgb", new JSONArray().put(Color.red(e.color))
+                    .put(Color.green(e.color)).put(Color.blue(e.color)));
+        }
+        obj.put("timestamp", e.timestamp);
+        obj.put("wb", e.wb).put("original", e.original);
+        if (e.device != null) {
+            obj.put("device", e.device).put("flash", e.flash)
+                    .put("sampleSize", e.sampleSize).put("appVersion", e.appVersion);
+        }
+        return obj;
     }
 
     static JSONObject gains(double r, double g, double b) throws JSONException {
@@ -188,25 +194,57 @@ final class ColorHistory {
         List<ColorEntry> result = new ArrayList<>();
         for (int i = 0; i < arr.length(); i++) {
             JSONObject obj = arr.getJSONObject(i);
-            int color;
-            if (obj.has("hex")) {
-                color = Color.parseColor(obj.getString("hex"));
-            } else if (obj.has("color")) {
-                color = Integer.parseInt(obj.get("color").toString());
-            } else {
-                throw new JSONException("Missing color at index " + i);
-            }
-            long ts = obj.optLong("timestamp", System.currentTimeMillis());
-            String name = obj.optString("name", "").trim();
-            if (name.isEmpty()) name = formatTimestamp(ts);
-            ColorEntry entry = new ColorEntry(color, name, ts);
-            if (obj.has("wb")) {
-                JSONObject wb = obj.getJSONObject("wb");
-                entry.wb = gains(wb.getDouble("r"), wb.getDouble("g"), wb.getDouble("b"));
-            }
-            readMeasurement(obj, entry);
-            result.add(entry);
+            result.add(decode(obj));
         }
         return result;
+    }
+
+    private static ColorEntry decode(JSONObject obj) throws JSONException {
+        int color;
+        if (obj.has("hex")) {
+            color = Color.parseColor(obj.getString("hex"));
+        } else if (obj.has("color")) {
+            color = Integer.parseInt(obj.get("color").toString());
+        } else {
+            throw new JSONException("Missing color");
+        }
+        long ts = obj.optLong("timestamp", System.currentTimeMillis());
+        String name = obj.optString("name", "").trim();
+        if (name.isEmpty()) name = formatTimestamp(ts);
+        ColorEntry entry = new ColorEntry(color, name, ts);
+        if (obj.has("wb")) {
+            JSONObject wb = obj.getJSONObject("wb");
+            if (!(wb.get("r") instanceof Number) || !(wb.get("g") instanceof Number)
+                    || !(wb.get("b") instanceof Number)) throw new JSONException("Invalid gains");
+            entry.wb = gains(wb.getDouble("r"), wb.getDouble("g"), wb.getDouble("b"));
+        }
+        readMeasurement(obj, entry);
+        return entry;
+    }
+
+    private static final String FENCE = "```whatcoloristhis\n";
+
+    static String exportItem(ColorEntry entry) throws JSONException {
+        // Keep links out of OMN-Go's bookmark detector and names inside the fence.
+        String json = encode(entry, false).put("version", 1).toString(2)
+                .replace("://", ":\\u002f\\u002f").replace("`", "\\u0060")
+                .replace("<", "\\u003c").replace(">", "\\u003e");
+        return FENCE + json + "\n```";
+    }
+
+    static ColorEntry importItem(String text) throws JSONException {
+        String json = text.trim().replace("\r\n", "\n");
+        if (json.startsWith(FENCE) && json.endsWith("\n```") && json.length() > FENCE.length() + 4)
+            json = json.substring(FENCE.length(), json.length() - 4).trim();
+        if (!json.startsWith("{") || !json.endsWith("}")) throw new JSONException("Expected one item");
+        JSONTokener input = new JSONTokener(json);
+        JSONObject obj = new JSONObject(input);
+        Object time = obj.get("timestamp");
+        if (input.nextClean() != 0 || integer(obj, "version") != 1
+                || !(time instanceof Long || time instanceof Integer)
+                || obj.getLong("timestamp") < 0 || obj.getLong("timestamp") > 8640000000000000L
+                || text(obj, "name").trim().isEmpty() || !text(obj, "hex").matches("#[0-9a-fA-F]{6}"))
+            throw new JSONException("Invalid measurement");
+        return decode(obj);
     }
 }
