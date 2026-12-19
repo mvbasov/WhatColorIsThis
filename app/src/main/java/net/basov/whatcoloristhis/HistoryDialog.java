@@ -52,7 +52,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
         actionBar.addView(exportBtn, btnLp);
 
         Button importBtn = new Button(activity);
-        importBtn.setText("Import JSON");
+        importBtn.setText("Import");
         actionBar.addView(importBtn, btnLp);
         root.addView(actionBar);
 
@@ -155,7 +155,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                         new AlertDialog.Builder(activity).setTitle(entry.name)
                                 .setMessage(details(entry)).setPositiveButton("Close", null).show();
                     } else if (which == 2 || which == 3) {
-                        sendItem(entry, which == 3);
+                        sendItems(java.util.Collections.singletonList(entry), which == 3);
                     } else if (which == 4) {
                         confirmDelete(position, entry.name, hex);
                     }
@@ -163,53 +163,36 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                 .show();
     }
 
-    void showItemActions() {
-        new AlertDialog.Builder(activity).setTitle("History item")
-                .setItems(new String[]{"Export to clipboard", "Share", "Import from clipboard"}, (d, i) -> {
-                    if (i == 2) {
-                        importItem();
-                    } else if (history.isEmpty()) {
-                        Toast.makeText(activity, "History is empty", Toast.LENGTH_SHORT).show();
-                    } else {
-                        new AlertDialog.Builder(activity).setTitle("Select a color")
-                                .setAdapter(this, (picker, row) -> sendItem(getItem(row), i == 1))
-                                .setNegativeButton("Cancel", null).show();
-                    }
-                }).show();
+    void showHistoryExport() {
+        if (history.isEmpty()) {
+            Toast.makeText(activity, "History is empty", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle("Export all history (" + history.size() + ")")
+                .setMessage("Export all measurements as Markdown, including available camera and device details.")
+                .setPositiveButton("Copy all", (d, i) -> sendItems(history, false))
+                .setNeutralButton("Share all", (d, i) -> sendItems(history, true))
+                .setNegativeButton("Cancel", null).show();
     }
 
-    private void sendItem(ColorEntry entry, boolean share) {
+    private void sendItems(List<ColorEntry> entries, boolean share) {
         try {
-            String block = ColorHistory.exportItem(entry);
+            String text = ColorHistory.exportMarkdown(entries);
             if (share) {
                 Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, block);
-                activity.startActivity(Intent.createChooser(send, "Share measurement"));
+                        .putExtra(Intent.EXTRA_TEXT, text);
+                activity.startActivity(Intent.createChooser(send, "Share measurements"));
             } else {
                 activity.getSystemService(ClipboardManager.class)
-                        .setPrimaryClip(ClipData.newPlainText("WhatColorIsThis", block));
-                Toast.makeText(activity, "Measurement copied", Toast.LENGTH_SHORT).show();
+                        .setPrimaryClip(ClipData.newPlainText("WhatColorIsThis", text));
+                Toast.makeText(activity, "Copied: " + entries.size(), Toast.LENGTH_SHORT).show();
             }
         } catch (ActivityNotFoundException | JSONException | SecurityException e) {
-            Toast.makeText(activity, "Cannot export measurement", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "Cannot export measurements", Toast.LENGTH_LONG).show();
         }
     }
 
-    private void importItem() {
-        ClipData clip = activity.getSystemService(ClipboardManager.class).getPrimaryClip();
-        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
-        if (text == null) {
-            Toast.makeText(activity, "Clipboard has no text", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        ColorEntry entry;
-        try {
-            entry = ColorHistory.importItem(text.toString());
-        } catch (JSONException | IllegalArgumentException e) {
-            Toast.makeText(activity, "Copy one WhatColorIsThis block or JSON object",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
+    private void importItem(ColorEntry entry) {
         ColorEntry saved = ColorHistory.find(history, entry.id);
         if (saved != null) {
             Toast.makeText(activity, "Already saved as " + saved.name, Toast.LENGTH_LONG).show();
@@ -221,7 +204,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Import", (d, i) -> {
                     ColorHistory.prepend(history, entry);
-                    historyStore.save(history);
+                    saveChanges();
                     Toast.makeText(activity, "Imported " + ColorUtils.hex(entry.color),
                             Toast.LENGTH_SHORT).show();
                 }).show();
@@ -324,7 +307,16 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
 
         List<ColorEntry> imported;
         try {
-            imported = ColorHistory.fromJson(text.toString().trim());
+            String source = text.toString().trim();
+            if (source.startsWith("[")) {
+                imported = ColorHistory.fromJson(source);
+            } else {
+                imported = ColorHistory.importMarkdown(source);
+                if (imported.size() == 1) {
+                    importItem(imported.get(0));
+                    return;
+                }
+            }
         } catch (JSONException | IllegalArgumentException e) {
             Toast.makeText(activity, "Invalid color history in clipboard", Toast.LENGTH_SHORT).show();
             return;

@@ -366,9 +366,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    void showItemActions() {
+    void showHistoryExport() {
         List<ColorEntry> history = loadHistory();
-        if (history != null) new HistoryDialog(this, historyStore, history).showItemActions();
+        if (history != null) new HistoryDialog(this, historyStore, history).showHistoryExport();
     }
 
     private void showHistoryDialog() {

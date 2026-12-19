@@ -74,6 +74,24 @@ public final class MeasurementTest {
         String escaped = ColorHistory.exportItem(legacy);
         check(!escaped.contains("'") && !escaped.contains("://") && !escaped.contains("<img>"));
         check(ColorHistory.importItem(escaped).name.equals(legacy.name));
+        check(ColorHistory.exportMarkdown(List.of()).isEmpty());
+        check(ColorHistory.exportMarkdown(List.of(sample)).equals(block));
+        List<ColorEntry> batch = new java.util.ArrayList<>(List.of(sample, legacy));
+        while (batch.size() < ColorHistory.LIMIT)
+            batch.add(new ColorEntry(0xff000000, "Same color", 1));
+        String markdown = ColorHistory.exportMarkdown(batch);
+        check(markdown.startsWith(block + "\n\n" + escaped + "\n\n"));
+        List<ColorEntry> restored = ColorHistory.importMarkdown(markdown.replace("\n", "\r\n"));
+        check(restored.size() == ColorHistory.LIMIT);
+        check(ColorHistory.exportMarkdown(restored).equals(markdown));
+        check(ColorHistory.importMarkdown(markdown + "\n\n" + block).size() == ColorHistory.LIMIT);
+        check(ColorHistory.importMarkdown(json).get(0).id.equals(sample.id));
+        try {
+            ColorHistory.importMarkdown(block + "\n\n" + escaped.replace("whatcoloristhis", "bad"));
+            throw new AssertionError("Accepted damaged batch");
+        } catch (JSONException expected) {
+            // Reject the entire batch before preview.
+        }
         if (args.length == 1) {
             System.out.println(block + "\n\n" + escaped);
         } else {

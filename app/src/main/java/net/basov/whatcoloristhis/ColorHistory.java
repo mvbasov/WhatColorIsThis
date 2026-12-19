@@ -278,6 +278,26 @@ final class ColorHistory {
 
     private static final String FENCE = "```whatcoloristhis\n";
 
+    static String exportMarkdown(List<ColorEntry> entries) throws JSONException {
+        StringBuilder out = new StringBuilder();
+        for (ColorEntry entry : entries) {
+            if (out.length() > 0) out.append("\n\n");
+            out.append(exportItem(entry));
+        }
+        return out.toString();
+    }
+
+    static List<ColorEntry> importMarkdown(String text) throws JSONException {
+        String source = text.trim().replace("\r\n", "\n");
+        List<ColorEntry> entries = new ArrayList<>();
+        HashSet<UUID> seen = new HashSet<>();
+        for (String block : source.split("\n(?=" + FENCE + ")")) {
+            ColorEntry entry = importItem(block);
+            if (seen.add(entry.id)) entries.add(entry);
+        }
+        return entries;
+    }
+
     static String exportItem(ColorEntry entry) throws JSONException {
         // Keep links out of OMN-Go's bookmark detector and names inside the fence.
         String json = encode(entry, false).put("version", 1).toString(2)

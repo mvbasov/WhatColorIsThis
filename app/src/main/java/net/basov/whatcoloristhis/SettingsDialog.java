@@ -78,10 +78,10 @@ final class SettingsDialog implements SeekBar.OnSeekBarChangeListener {
             reticle.invalidate();
         });
 
-        Button item = new Button(activity);
-        item.setText("History item");
-        item.setOnClickListener(v -> activity.showItemActions());
-        container.addView(item);
+        Button export = new Button(activity);
+        export.setText("Export all history");
+        export.setOnClickListener(v -> activity.showHistoryExport());
+        container.addView(export);
 
         Button aboutBtn = new Button(activity);
         aboutBtn.setText("About");

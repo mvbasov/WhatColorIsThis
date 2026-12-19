@@ -23,13 +23,13 @@ colors or tap Clear in the history dialog to remove all saved colors.
 Clipboard
 
 When you tap the color readout or a saved color, the app copies the HEX
-and RGB values to the system clipboard. Export JSON copies the entire
-history. Export item copies one record. Both include the saved
-measurement and device information. The app reads the clipboard when
-you tap Import JSON or Import from clipboard.
+and RGB values to the system clipboard. Export item copies one record.
+Copy all and Export JSON copy the full history, including saved measurement
+and device information. The app reads the clipboard when you tap Import.
 
-Share sends one record with its measurement and device information to
-the application you select. That application can store or forward it.
+Share sends one record and Share all sends the full history to the
+application you select. Both include available device information.
+The receiving application can store or forward the data.
 
 If the app cannot read your history, Copy data copies the stored data
 to the clipboard so you can save it before you reset history.

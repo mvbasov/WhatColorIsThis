@@ -60,7 +60,8 @@ Both the full backup and the single-item export include the ID.
 Tap **Export JSON** to copy your history. Paste it into a file to keep a
 backup before copying another history to the clipboard.
 
-Tap **Import JSON** to review how many entries fit before saving.
+Tap **Import** in History to read a JSON backup or Markdown blocks from the
+clipboard. Review how many entries fit before saving.
 
 - **Merge** adds new IDs in clipboard order until the history is full.
 - **Replace** keeps only the first 50 distinct IDs in the clipboard.
@@ -90,20 +91,21 @@ decimal places. Export keeps the underlying values. The original sample
 comes from the camera preview before the app applies its correction.
 It is not sensor RAW data. Renaming keeps the capture time and details.
 
-### Transfer one item
+### Transfer measurements
 
-Open Settings (the gear button) and tap **History item**.
+Open **Settings → Export all history**. Choose **Copy all** for the clipboard
+or **Share all** for the Android share menu. Both send one Markdown block
+per measurement, in history order, separated by blank lines. Paste the full
+history into one note. An empty history leaves the clipboard unchanged.
 
-- **Export to clipboard** and **Share** open the color picker for saved items.
-  You can also press and hold a history entry and use **Export item** or **Share**.
-- **Import from clipboard** reads one complete measurement block or its JSON
-  object. Review the name, color and details. Tap **Import** to add it at
-  the top or **Cancel** to keep history unchanged. At 50 items, importing
-  removes the last item. Importing a record leaves live calibration unchanged.
+For one measurement, press and hold a history entry and choose **Export item**
+or **Share**. Tap an entry to copy only its HEX and RGB values.
+Exports include saved camera and device details when available.
 
-Both single-item exports and full JSON backups include device information
-when present. Check the data before sharing it. For just the color, tap
-the saved entry to copy HEX and RGB.
+Use **History → Import** to restore one block, its JSON object, several
+blocks or a full JSON backup. For one block, review the item before adding
+it at the top. At 50 entries, this removes the last item. Importing leaves
+live calibration unchanged.
 
 ## Use the catalogue in OMN-Go
 
@@ -112,18 +114,18 @@ the saved entry to copy HEX and RGB.
    or share the file to OMN-Go. On desktop, use **Incoming notes → Receive a note**.
    Open the imported note from **Incoming notes**. Only install note scripts
    from sources you trust.
-2. In WhatColorIsThis, share a history item and select OMN-Go. In the
+2. In WhatColorIsThis, use **Share all** or share one item. Select OMN-Go. In the
    Quick Note panel tap **Save**. You can also paste the clipboard export
    into the catalogue editor directly.
-3. Edit **Quick Notes**. Copy the entire block from the opening line
-   with three backticks and `whatcoloristhis` through the closing three
+3. Edit **Quick Notes**. Copy all the blocks from the first opening line
+   with three backticks and `whatcoloristhis` through the final three
    backticks. Leave the Quick Notes timestamp and separator behind.
-4. Edit the catalogue. Paste the block on its own lines above the
+4. Edit the catalogue. Paste the blocks on their own lines above the
    `<!-- WCIT renderer` marker. Leave a blank line on each side. Add your
    own Markdown headings, descriptions and photographs between blocks.
 5. Save and view the note. Check the swatches before deleting the copy
    in Quick Notes. Expand **Measurement details** to inspect the capture.
-6. Tap **Copy item** and use **Import from clipboard** in WhatColorIsThis
+6. Tap **Copy item** and use **History → Import** in WhatColorIsThis
    to restore the item. **Copy HEX** and **Copy RGB** copy only the color.
 
 The script runs locally each time the note opens. It leaves the Markdown
@@ -165,8 +167,8 @@ Required fields are `version`, `name`, `timestamp` (Unix milliseconds) and
 `hex` (#RRGGBB). The app omits `original` and `wb` for uncalibrated captures.
 Reference IDs are `paper`, `photo_white` and `photo_grey_18`. Device, torch,
 sample size and app version travel together when available. Older records
-can have only the basic fields or WB gains alone. The full history export
-remains a JSON array. Use **Import JSON** for that array.
+can have only the basic fields or WB gains alone. The **Export JSON** backup
+remains a JSON array. Use **History → Import** for that array.
 
 ## Build a signed APK locally
 
