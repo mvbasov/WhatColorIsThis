@@ -169,7 +169,6 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                     String name = input.getText().toString().trim();
                     long now = System.currentTimeMillis();
                     entry.name = name.isEmpty() ? ColorHistory.formatTimestamp(now) : name;
-                    entry.timestamp = now;
                     saveChanges();
                 })
                 .setNegativeButton("Cancel", null)

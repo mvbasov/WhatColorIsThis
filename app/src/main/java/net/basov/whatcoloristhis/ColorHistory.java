@@ -31,6 +31,14 @@ final class ColorHistory {
         int color;
         String name;
         long timestamp;
+        JSONObject wb;
+
+        void updateColor(int value, long now) {
+            if (color == value) return;
+            color = value;
+            timestamp = now;
+            wb = null;
+        }
 
         ColorEntry(int color, String name, long timestamp) {
             this.color = color;
@@ -95,10 +103,17 @@ final class ColorHistory {
                             .put(Color.green(e.color)).put(Color.blue(e.color)));
                 }
                 obj.put("timestamp", e.timestamp);
+                obj.put("wb", e.wb);
                 arr.put(obj);
             } catch (JSONException ignored) {}
         }
         return arr;
+    }
+
+    static JSONObject gains(double r, double g, double b) throws JSONException {
+        if (!(r > 0 && g > 0 && b > 0 && r <= 2 && g <= 2 && b <= 2))
+            throw new JSONException("Invalid WB gains");
+        return new JSONObject().put("r", r).put("g", g).put("b", b);
     }
 
     static String toJson(List<ColorEntry> history) {
@@ -128,7 +143,12 @@ final class ColorHistory {
             long ts = obj.optLong("timestamp", System.currentTimeMillis());
             String name = obj.optString("name", "").trim();
             if (name.isEmpty()) name = formatTimestamp(ts);
-            result.add(new ColorEntry(color, name, ts));
+            ColorEntry entry = new ColorEntry(color, name, ts);
+            if (obj.has("wb")) {
+                JSONObject wb = obj.getJSONObject("wb");
+                entry.wb = gains(wb.getDouble("r"), wb.getDouble("g"), wb.getDouble("b"));
+            }
+            result.add(entry);
         }
         return result;
     }

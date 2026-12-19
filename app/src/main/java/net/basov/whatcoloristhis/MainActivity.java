@@ -342,7 +342,14 @@ public class MainActivity extends Activity {
         List<ColorEntry> history = loadHistory();
         if (history == null) return;
         long now = System.currentTimeMillis();
-        ColorHistory.prepend(history, new ColorEntry(color, ColorHistory.formatTimestamp(now), now));
+        ColorEntry entry = new ColorEntry(color, ColorHistory.formatTimestamp(now), now);
+        try {
+            camera.recordCapture(entry);
+        } catch (JSONException error) {
+            Toast.makeText(this, "Cannot save measurement", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ColorHistory.prepend(history, entry);
         historyStore.save(history);
         String hex = ColorUtils.hex(color);
         Toast.makeText(this, "Captured " + hex, Toast.LENGTH_SHORT).show();

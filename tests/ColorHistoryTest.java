@@ -13,6 +13,13 @@ public final class ColorHistoryTest {
     public static void main(String[] args) throws JSONException {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         checkTimestamp();
+        ColorEntry sample = new ColorEntry(0xffb4875a, "Oak", 7);
+        sample.wb = ColorHistory.gains(0.9f, 1, 1.125f);
+        ColorEntry copy = ColorHistory.fromJson(ColorHistory.toJson(List.of(sample))).get(0);
+        copy.updateColor(copy.color, 8);
+        check(copy.timestamp == 7 && copy.wb.getDouble("r") == (double) 0.9f, "Keep exact gains");
+        copy.updateColor(0xff112233, 9);
+        check(copy.wb == null && copy.timestamp == 9, "Clear calibration after edit");
         checkExport();
         checkCompactStorage();
         checkLegacyFormats();

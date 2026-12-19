@@ -268,6 +268,10 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         }
     }
 
+    void recordCapture(ColorHistory.ColorEntry entry) throws org.json.JSONException {
+        if (balance != null) entry.wb = ColorHistory.gains(balance.r, balance.g, balance.b);
+    }
+
     void whiteBalanceClicked() {
         if (pending != null || balance != null) {
             resetBalance();

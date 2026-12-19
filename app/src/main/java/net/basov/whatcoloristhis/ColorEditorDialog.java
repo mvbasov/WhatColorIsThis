@@ -128,9 +128,8 @@ final class ColorEditorDialog implements SeekBar.OnSeekBarChangeListener {
                 .setPositiveButton("Save", (d, w) -> {
                     long now = System.currentTimeMillis();
                     String newName = nameInput.getText().toString().trim();
-                    entry.color = editedColor;
+                    entry.updateColor(editedColor, now);
                     entry.name = newName.isEmpty() ? ColorHistory.formatTimestamp(now) : newName;
-                    entry.timestamp = now;
                     historyStore.save(history);
                     onSaved.run();
                     Toast.makeText(activity, "Updated " + entry.name, Toast.LENGTH_SHORT).show();
