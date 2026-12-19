@@ -8,20 +8,29 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v1. Keep this section last. -->
+<!-- WCIT renderer v2. Keep this section last. -->
 <style>
-.wcit-record { margin:1.4em 0; border-block:1px solid currentColor; padding:1em 0; overflow-wrap:anywhere; font:inherit }
-.wcit-record .wcit-name { font-size:1.2em; font-weight:650; line-height:1.3 }
+.wcit-record { margin:0; padding:0; border-bottom:1px solid #8884; overflow-wrap:anywhere; font:inherit }
+.wcit-record > summary { display:flex; align-items:center; gap:.7em; min-height:40px; padding:0 4px; cursor:pointer; list-style:none; line-height:1.25 }
+.wcit-record > summary::-webkit-details-marker { display:none }
+.wcit-record > summary:focus-visible { outline:2px solid currentColor; outline-offset:-2px }
+.wcit-record > summary:active { background:#8882 }
+.wcit-record > summary::after { content:""; flex:none; width:7px; height:7px; margin:0 6px 0 auto; border:solid currentColor; border-width:0 1.5px 1.5px 0; opacity:.65; transform:rotate(-45deg) }
+.wcit-record[open] > summary::after { transform:rotate(45deg) }
+.wcit-record .wcit-dot { flex:none; width:32px; height:22px; border-radius:3px; box-shadow:inset 0 0 0 1px #8887 }
+.wcit-record .wcit-name { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.wcit-record[open] .wcit-name { white-space:normal; font-weight:600; padding:.4em 0 }
+.wcit-body { padding:0 4px 1em }
 .wcit-record time { display:block; opacity:.8; font-size:.85em }
 .wcit-strip { display:flex; gap:.4em; margin:.85em 0 }
 .wcit-strip > div { flex:2; min-width:0; font-size:.9em }
 .wcit-strip > div + div { flex:1 }
+.wcit-strip span { display:block; line-height:1.4 }
 .wcit-chip { height:5rem; border:1px solid #8888; margin-bottom:.25rem }
 .wcit-record .wcit-data { font: .94em/1.65 monospace; white-space:pre-line }
-.wcit-record details { margin:.65em 0 }
-.wcit-record summary { cursor:pointer }
+.wcit-body .wcit-data + .wcit-data { font-size:.85em; margin-top:.65em; opacity:.85 }
 .wcit-record .wcit-actions { display:flex; flex-wrap:wrap; gap:.45em; margin-top:.6em }
-.wcit-record button { color:inherit; background:transparent; border:1px solid #888a; border-radius:.35em; min-height:44px; padding:.4em .85em; font:inherit; cursor:pointer }
+.wcit-record button { color:inherit; background:transparent; border:1px solid #888a; border-radius:.35em; min-height:44px; padding:.4em .6em; font:inherit; font-size:.9em; cursor:pointer }
 .wcit-record button:active { background:#8883 }
 .wcit-record [role=status] { align-self:center; font-size:.85em }
 </style>
@@ -78,16 +87,28 @@ Tags: WhatColorIsThis, Colors
     } finally { field.remove(); }
   }
   function render(m, source) {
-    const card = document.createElement('section');
-    card.className = 'wcit-record';
-    add(card, 'div', m.name, 'wcit-name');
+    const row = document.createElement('details');
+    row.className = 'wcit-record';
+    const summary = add(row, 'summary', '');
+    add(summary, 'span', '', 'wcit-dot').style.backgroundColor = m.hex;
+    add(summary, 'span', m.name, 'wcit-name');
+    // Build each measurement panel only when the reader first opens it.
+    row.addEventListener('toggle', () => {
+      if (row.open && row.childElementCount === 1) {
+        fillDetails(add(row, 'div', '', 'wcit-body'), m, source);
+      }
+    });
+    return row;
+  }
+  function fillDetails(card, m, source) {
     const date = new Date(m.timestamp);
     add(card, 'time', date.toLocaleString()).dateTime = date.toISOString();
     const strip = add(card, 'div', '', 'wcit-strip');
     function swatch(value, label) {
       const part = add(strip, 'div', '');
       add(part, 'div', '', 'wcit-chip').style.backgroundColor = value;
-      add(part, 'span', label + ' ' + value);
+      add(part, 'span', label);
+      add(part, 'span', value, 'wcit-data');
     }
     swatch(m.hex, m.wb ? 'Corrected' : 'Color');
     if (m.original) swatch(m.original, 'Original');
@@ -106,11 +127,8 @@ Tags: WhatColorIsThis, Colors
         'Torch ' + (m.flash ? 'on' : 'off') + ' · ' + m.sampleSize + ' × ' + m.sampleSize + ' px',
         'WhatColorIsThis ' + m.appVersion);
     }
-    if (lines.length) {
-      const details = add(card, 'details', '');
-      add(details, 'summary', 'Measurement details');
-      add(details, 'div', lines.join('\n'), 'wcit-data');
-    }
+    if (typeof m.id === 'string') lines.push('ID ' + m.id);
+    if (lines.length) add(card, 'div', lines.join('\n'), 'wcit-data');
     const bar = add(card, 'div', '', 'wcit-actions');
     const status = document.createElement('span');
     status.setAttribute('role', 'status');
@@ -124,7 +142,6 @@ Tags: WhatColorIsThis, Colors
       };
     }
     bar.appendChild(status);
-    return card;
   }
   for (const block of blocks) {
     try {

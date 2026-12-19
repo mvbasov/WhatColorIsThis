@@ -126,8 +126,10 @@ live calibration unchanged.
 4. Edit the catalogue. Paste the blocks on their own lines above the
    `<!-- WCIT renderer` marker. Leave a blank line on each side. Add your
    own Markdown headings, descriptions and photographs between blocks.
-5. Save and view the note. Check the swatches before deleting the copy
-   in Quick Notes. Expand **Measurement details** to inspect the capture.
+5. Save and view the note. Each row shows the final color and name.
+   Tap the row to see the full name, color values, available capture details
+   and copy buttons. Tap it again to collapse it. You can open several rows
+   to compare colors. Check the records before deleting the Quick Notes copy.
 6. Tap **Copy item** and use **History → Import** in WhatColorIsThis
    to restore the item. **Copy HEX** and **Copy RGB** copy only the color.
 
