@@ -18,6 +18,9 @@ import android.view.View;
 import android.widget.ImageButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -254,12 +257,33 @@ public class MainActivity extends Activity {
     }
 
     void offerWhiteBalance(Runnable start) {
+        ScrollView scroll = new ScrollView(this);
+        RadioGroup choices = new RadioGroup(this);
+        choices.setPadding(dp(24), dp(16), dp(24), dp(8));
+        scroll.addView(choices);
+
+        TextView instructions = new TextView(this);
+        instructions.setText("Place the paper or card beside the object in the same light. "
+                + "Aim at a clean area without glare or shadows.\n\n"
+                + "Select your reference and tap Calibrate. Hold still until WB turns green. "
+                + "Tap WB again to reset.");
+        instructions.setPadding(0, 0, 0, dp(8));
+        choices.addView(instructions);
+
+        for (int i = 0; i < AppSettings.WB_REFERENCES.length; i++) {
+            RadioButton option = new RadioButton(this);
+            option.setId(i + 1);
+            option.setText(AppSettings.WB_REFERENCES[i]);
+            option.setMinHeight(dp(48));
+            choices.addView(option);
+        }
+        choices.check(settings.wbReference() + 1);
+
         new AlertDialog.Builder(this)
                 .setTitle("White balance reference")
-                .setSingleChoiceItems(AppSettings.WB_REFERENCES, settings.wbReference(), null)
+                .setView(scroll)
                 .setPositiveButton("Calibrate", (d, i) -> {
-                    int choice = ((AlertDialog) d).getListView().getCheckedItemPosition();
-                    settings.setWbReference(choice);
+                    settings.setWbReference(choices.getCheckedRadioButtonId() - 1);
                     start.run();
                 })
                 .setNegativeButton("Cancel", null).show();
