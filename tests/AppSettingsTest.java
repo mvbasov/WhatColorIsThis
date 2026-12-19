@@ -9,6 +9,7 @@ public final class AppSettingsTest {
         check(!settings.isLeftHanded() && settings.arcRadiusDp() == 148, "Layout defaults");
         check(!settings.isRectSampling() && settings.sampleHalfSize() == 0
                 && settings.rectSize() == 11, "Sampling defaults");
+        check(settings.wbReference() == 0, "Default to printer paper");
         check(prefs.getAll().isEmpty(), "Reading defaults must not write preferences");
 
         prefs.edit().putBoolean("cfg_left_hand", true).putInt("cfg_arc_radius", 220)
@@ -17,6 +18,13 @@ public final class AppSettingsTest {
         settings = new AppSettings(prefs);
         check(settings.isLeftHanded() && settings.arcRadiusDp() == 220, "Existing layout");
         check(settings.sampleHalfSize() == 20 && settings.rectSize() == 41, "Existing sample");
+
+        for (int i : new int[]{1, AppSettings.PHOTO_GREY, 0}) {
+            settings.setWbReference(i);
+            check(new AppSettings(prefs).wbReference() == i, "Remember WB reference");
+        }
+        prefs.edit().putInt("cfg_wb_reference", 3).apply();
+        check(settings.wbReference() == 0, "Ignore invalid WB reference");
 
         settings.setLeftHanded(false);
         settings.setArcRadiusDp(100);

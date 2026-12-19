@@ -8,6 +8,10 @@ final class AppSettings {
     private static final String KEY_RECT_SAMPLE = "cfg_rect_sample";
     private static final String KEY_RECT_SIZE = "cfg_rect_size";
 
+    private static final String KEY_WB_REFERENCE = "cfg_wb_reference";
+    static final String[] WB_REFERENCES = {"Printer paper", "Photo white", "Photo grey (18%)"};
+    static final int PHOTO_GREY = 2;
+
     static final int MIN_ARC_RADIUS_DP = 100;
     static final int MAX_ARC_RADIUS_DP = 220;
     private static final int DEFAULT_ARC_RADIUS_DP = 148;
@@ -38,6 +42,15 @@ final class AppSettings {
     int rectHalfSize() { return rectHalfSize; }
     int rectSize() { return rectHalfSize * 2 + 1; }
     int sampleHalfSize() { return rectSampling ? rectHalfSize : 0; }
+
+    int wbReference() {
+        int index = prefs.getInt(KEY_WB_REFERENCE, 0);
+        return index >= 0 && index < WB_REFERENCES.length ? index : 0;
+    }
+
+    void setWbReference(int index) {
+        prefs.edit().putInt(KEY_WB_REFERENCE, index).apply();
+    }
 
     void setLeftHanded(boolean enabled) {
         leftHanded = enabled;

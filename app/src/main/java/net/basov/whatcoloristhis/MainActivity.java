@@ -255,11 +255,13 @@ public class MainActivity extends Activity {
 
     void offerWhiteBalance(Runnable start) {
         new AlertDialog.Builder(this)
-                .setTitle("White balance")
-                .setMessage("Place plain white printer paper beside the object in the same light. "
-                        + "Center the crosshair on a clean area without glare or shadows. "
-                        + "Hold still until WB turns green. Tap WB again to reset.")
-                .setPositiveButton("Calibrate", (d, i) -> start.run())
+                .setTitle("White balance reference")
+                .setSingleChoiceItems(AppSettings.WB_REFERENCES, settings.wbReference(), null)
+                .setPositiveButton("Calibrate", (d, i) -> {
+                    int choice = ((AlertDialog) d).getListView().getCheckedItemPosition();
+                    settings.setWbReference(choice);
+                    start.run();
+                })
                 .setNegativeButton("Cancel", null).show();
     }
 
@@ -267,12 +269,13 @@ public class MainActivity extends Activity {
         wbButton.setText(pending ? "…" : active ? "WB✓" : "WB");
         wbButton.setTextColor(active ? 0xFF88FFAA : Color.WHITE);
         wbButton.setContentDescription(pending ? "Cancel white balance calibration"
-                : active ? "Reset white balance" : "Calibrate white balance");
+                : active ? "Reset white balance, " + AppSettings.WB_REFERENCES[settings.wbReference()]
+                : "Calibrate white balance");
         displayedColor = Color.TRANSPARENT;
         captureButton.setEnabled(false);
         infoPill.setEnabled(false);
         colorSwatch.setBackgroundColor(Color.TRANSPARENT);
-        hexLabel.setText(pending ? "Hold still…" : "Waiting for camera…");
+        hexLabel.setText(pending ? AppSettings.WB_REFERENCES[settings.wbReference()] + "\nHold still…" : "Waiting for camera…");
     }
 
     void showCameraError() {

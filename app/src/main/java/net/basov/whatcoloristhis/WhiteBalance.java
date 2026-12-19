@@ -3,8 +3,15 @@ package net.basov.whatcoloristhis;
 import android.graphics.Color;
 
 final class WhiteBalance {
+    private final int minChannel;
+
+    WhiteBalance(boolean greyCard) {
+        // Allow darker grey readings while keeping a noise floor.
+        minChannel = greyCard ? 40 : 64;
+    }
+
     private int count, red, green, blue;
-    private String issue = "No paper samples after WB lock.";
+    private String issue = "No reference samples after WB lock.";
     private int lastColor;
 
     String failure() {
@@ -13,15 +20,15 @@ final class WhiteBalance {
 
     float r = 1, g = 1, b = 1;
 
-    // Require five consecutive stable, reasonably neutral paper samples.
+    // Require five consecutive stable, reasonably neutral reference samples.
     boolean add(int color) {
         int x = Color.red(color), y = Color.green(color), z = Color.blue(color);
         int low = Math.min(x, Math.min(y, z)), high = Math.max(x, Math.max(y, z));
         lastColor = color;
-        if (high >= 250 || low < 64 || high > 1.6f * low) {
-            issue = high >= 250 ? "Paper too bright. Avoid glare."
-                    : low < 64 ? "Paper too dark. Add light."
-                    : "Strong color cast. Check paper and lighting.";
+        if (high >= 250 || low < minChannel || high > 1.6f * low) {
+            issue = high >= 250 ? "Reference too bright. Avoid glare."
+                    : low < minChannel ? "Reference too dark. Add light."
+                    : "Strong color cast. Check reference and lighting.";
             clear();
             return false;
         }

@@ -276,7 +276,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         CameraCaptureSession session = captureSession;
         activity.offerWhiteBalance(() -> {
             if (session == null || session != captureSession || !canLock) return;
-            WhiteBalance reference = new WhiteBalance();
+            WhiteBalance reference = new WhiteBalance(settings.wbReference() == AppSettings.PHOTO_GREY);
             lockedAt = Long.MAX_VALUE;
             pending = reference;
             activity.showWhiteBalance(true, false);
