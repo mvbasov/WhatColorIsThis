@@ -109,7 +109,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
         swatch.setBackgroundColor(entry.color);
         name.setText(entry.name);
         meta.setText(ColorUtils.hex(entry.color) + "  " + ColorUtils.rgb(entry.color)
-                + "\n" + ColorHistory.formatTimestamp(entry.timestamp));
+                + "\n" + ColorHistory.formatTimestamp(entry.timestamp) + (entry.wb == null ? "" : "  WB"));
         return row;
     }
 
@@ -143,7 +143,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
     private void showActions(int position) {
         ColorEntry entry = history.get(position);
         String hex = ColorUtils.hex(entry.color);
-        String[] actions = {"Edit (HSL / RGB)", "Rename", "Delete"};
+        String[] actions = {"Edit (HSL / RGB)", "Rename", "Details", "Delete"};
         new AlertDialog.Builder(activity)
                 .setTitle(entry.name + " (" + hex + ")")
                 .setItems(actions, (d, which) -> {
@@ -152,10 +152,35 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
                     } else if (which == 1) {
                         rename(entry);
                     } else if (which == 2) {
+                        new AlertDialog.Builder(activity).setTitle(entry.name)
+                                .setMessage(details(entry)).setPositiveButton("Close", null).show();
+                    } else if (which == 3) {
                         confirmDelete(position, entry.name, hex);
                     }
                 })
                 .show();
+    }
+
+    static String details(ColorEntry e) {
+        String text = ColorUtils.hex(e.color) + "  " + ColorUtils.rgb(e.color)
+                + "\n" + ColorHistory.formatTimestamp(e.timestamp);
+        if (e.wb != null) {
+            if (e.original != null) {
+                int index = java.util.Arrays.asList(ColorHistory.REFERENCES)
+                        .indexOf(e.wb.optString("reference"));
+                text += "\n\nOriginal " + e.original + "\n" + AppSettings.WB_REFERENCES[index]
+                        + "\nReference RGB " + e.wb.optJSONArray("measured");
+            }
+            text += String.format(java.util.Locale.US, "\nWB  R × %.6f  G × %.6f  B × %.6f",
+                    e.wb.optDouble("r"), e.wb.optDouble("g"), e.wb.optDouble("b"));
+        }
+        if (e.device != null) {
+            text += "\n\n" + e.device.optString("manufacturer") + " " + e.device.optString("model")
+                    + "\nCamera " + e.device.optString("camera") + " · Torch " + (e.flash ? "on" : "off")
+                    + "\nSample " + e.sampleSize + " × " + e.sampleSize + " px"
+                    + "\nWhatColorIsThis " + e.appVersion;
+        }
+        return text;
     }
 
     private void rename(ColorEntry entry) {
