@@ -116,7 +116,7 @@ public class MainActivity extends Activity {
         root.addView(historyButton);
 
         captureButton = createArcButton(R.drawable.ic_capture, "Capture", true);
-        captureButton.setOnClickListener(v -> captureCurrentColor());
+        captureButton.setOnClickListener(v -> camera.captureClicked());
         root.addView(captureButton);
 
         flashButton = createArcButton(R.drawable.ic_flash_off, "Flash", false);
@@ -256,17 +256,17 @@ public class MainActivity extends Activity {
         showFlashState(false);
     }
 
-    void offerWhiteBalance(Runnable start) {
+    void offerWhiteBalance(Runnable prepare) {
         ScrollView scroll = new ScrollView(this);
         RadioGroup choices = new RadioGroup(this);
         choices.setPadding(dp(24), dp(16), dp(24), dp(8));
         scroll.addView(choices);
 
         TextView instructions = new TextView(this);
-        instructions.setText("Place the paper or card beside the object in the same light. "
+        instructions.setText("Select a reference and tap Next. Place it beside the object in the same light. "
                 + "Aim at a clean area without glare or shadows.\n\n"
-                + "Select your reference and tap Calibrate. Hold still until WB turns green. "
-                + "Tap WB again to reset.");
+                + "Press Capture to start calibration. Hold still until WB turns green. "
+                + "Tap WB to cancel or reset.");
         instructions.setPadding(0, 0, 0, dp(8));
         choices.addView(instructions);
 
@@ -282,14 +282,26 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("White balance reference")
                 .setView(scroll)
-                .setPositiveButton("Calibrate", (d, i) -> {
+                .setPositiveButton("Next", (d, i) -> {
                     settings.setWbReference(choices.getCheckedRadioButtonId() - 1);
-                    start.run();
+                    prepare.run();
                 })
                 .setNegativeButton("Cancel", null).show();
     }
 
+    void showCalibrationReady() {
+        wbButton.setTextColor(0xFFFFD166);
+        wbButton.setContentDescription("Cancel white balance calibration");
+        captureButton.setContentDescription("Start white balance calibration");
+        displayedColor = Color.TRANSPARENT;
+        infoPill.setEnabled(false);
+        colorSwatch.setBackgroundColor(Color.TRANSPARENT);
+        hexLabel.setText(AppSettings.WB_REFERENCES[settings.wbReference()] + "\nPress Capture");
+        captureButton.setEnabled(true);
+    }
+
     void showWhiteBalance(boolean pending, boolean active) {
+        captureButton.setContentDescription("Capture");
         wbButton.setText(pending ? "…" : active ? "WB✓" : "WB");
         wbButton.setTextColor(active ? 0xFF88FFAA : Color.WHITE);
         wbButton.setContentDescription(pending ? "Cancel white balance calibration"
@@ -336,7 +348,7 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Copied " + hex, Toast.LENGTH_SHORT).show();
     }
 
-    private void captureCurrentColor() {
+    void captureCurrentColor() {
         if (displayedColor == Color.TRANSPARENT) return;
         final int color = displayedColor;
         List<ColorEntry> history = loadHistory();

@@ -62,6 +62,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private Handler bgHandler;
 
     private boolean canLock;
+    private boolean awaitingCapture;
     private WhiteBalance balance;
     private volatile WhiteBalance pending;
     private long lockedAt;
@@ -265,7 +266,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
 
             activity.runOnUiThread(() -> {
                 if (!isResumed || cameraDevice == null || reader != imageReader) return;
-                if (reference != pending) return;
+                if (awaitingCapture || reference != pending) return;
                 if (reference != null) {
                     if (timestamp >= lockedAt && reference.add(color)) finishBalance(reference);
                     return;
@@ -298,42 +299,52 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     }
 
     void whiteBalanceClicked() {
-        if (pending != null || balance != null) {
+        if (awaitingCapture || pending != null || balance != null) {
             resetBalance();
             return;
         }
         CameraCaptureSession session = captureSession;
         activity.offerWhiteBalance(() -> {
             if (session == null || session != captureSession || !canLock) return;
-            WhiteBalance reference = new WhiteBalance(settings.wbReference() == AppSettings.PHOTO_GREY);
-            lockedAt = Long.MAX_VALUE;
-            pending = reference;
-            activity.showWhiteBalance(true, false);
-            try {
-                previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, true);
-                session.setRepeatingRequest(previewBuilder.build(), new CameraCaptureSession.CaptureCallback() {
-                    @Override
-                    public void onCaptureCompleted(CameraCaptureSession source, CaptureRequest request,
-                                                   TotalCaptureResult result) {
-                        if (pending != reference || lockedAt != Long.MAX_VALUE) return;
-                        Long time = result.get(CaptureResult.SENSOR_TIMESTAMP);
-                        Integer state = result.get(CaptureResult.CONTROL_AWB_STATE);
-                        boolean locked = Boolean.TRUE.equals(result.get(CaptureResult.CONTROL_AWB_LOCK))
-                                || (state != null && state == CaptureResult.CONTROL_AWB_STATE_LOCKED);
-                        if (locked && time != null) {
-                            lockedAt = time;
-                        }
-                    }
-                }, null);
-                textureView.postDelayed(() -> {
-                    if (pending != reference) return;
-                    balanceFailed(lockedAt == Long.MAX_VALUE
-                            ? "Camera did not confirm a timestamped WB lock." : reference.failure());
-                }, 4000);
-            } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-                balanceFailed("Camera rejected the WB lock request.");
-            }
+            awaitingCapture = true;
+            activity.showCalibrationReady();
         });
+    }
+
+    void captureClicked() {
+        if (!awaitingCapture) {
+            if (pending == null) activity.captureCurrentColor();
+            return;
+        }
+        awaitingCapture = false;
+        WhiteBalance reference = new WhiteBalance(settings.wbReference() == AppSettings.PHOTO_GREY);
+        lockedAt = Long.MAX_VALUE;
+        pending = reference;
+        activity.showWhiteBalance(true, false);
+        try {
+            previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, true);
+            captureSession.setRepeatingRequest(previewBuilder.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override
+                public void onCaptureCompleted(CameraCaptureSession source, CaptureRequest request,
+                                               TotalCaptureResult result) {
+                    if (pending != reference || lockedAt != Long.MAX_VALUE) return;
+                    Long time = result.get(CaptureResult.SENSOR_TIMESTAMP);
+                    Integer state = result.get(CaptureResult.CONTROL_AWB_STATE);
+                    boolean locked = Boolean.TRUE.equals(result.get(CaptureResult.CONTROL_AWB_LOCK))
+                            || (state != null && state == CaptureResult.CONTROL_AWB_STATE_LOCKED);
+                    if (locked && time != null) {
+                        lockedAt = time;
+                    }
+                }
+            }, null);
+            textureView.postDelayed(() -> {
+                if (pending != reference) return;
+                balanceFailed(lockedAt == Long.MAX_VALUE
+                        ? "Camera did not confirm a timestamped WB lock." : reference.failure());
+            }, 4000);
+        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
+            balanceFailed("Camera rejected the WB lock request.");
+        }
     }
 
     private void finishBalance(WhiteBalance reference) {
@@ -360,6 +371,11 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     }
 
     private void resetBalance() {
+        if (awaitingCapture) {
+            awaitingCapture = false;
+            activity.showWhiteBalance(false, false);
+            return;
+        }
         if (pending == null && balance == null) return;
         try {
             previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, false);
@@ -372,6 +388,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     }
 
     private void clearBalance() {
+        awaitingCapture = false;
         pending = null;
         balance = null;
         textureView.setLayerPaint(null);

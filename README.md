@@ -22,11 +22,14 @@ The project was inspired by [CameraColorPicker](https://github.com/tvbarthel/Cam
 Auto white balance is the default. The **WB** button appears above Settings
 if the camera supports white balance lock.
 
-1. Place the reference beside the object in the same light. Aim at a clean
+1. Tap **WB**, select **Printer paper**, **Photo white** or **Photo grey (18%)**,
+   then tap **Next**. The app remembers your choice. The amber **WB** button
+   means you can take as much time as you need to aim.
+2. Place the reference beside the object in the same light. Aim at a clean
    area away from glare and shadows. Let the preview settle.
-2. Tap **WB**, select **Printer paper**, **Photo white** or **Photo grey (18%)**,
-   then tap **Calibrate**. The app remembers your choice.
-3. Hold still until **WB✓** appears. Remove the reference and sample the object.
+3. Press **Capture** to start calibration. This press saves nothing to history.
+   Hold still until **WB✓** turns green.
+4. Remove the reference. Aim at the object and press **Capture** to save its color.
 
 Use plain white printer paper or the matching side of a photographic card.
 The grey option accepts darker samples. The 18% rating describes reflectance.
