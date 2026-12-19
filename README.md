@@ -133,13 +133,40 @@ live calibration unchanged.
 6. Tap **Copy item** and use **History → Import** in WhatColorIsThis
    to restore the item. **Copy HEX** and **Copy RGB** copy only the color.
 
-The script runs locally each time the note opens. It leaves the Markdown
-source intact. If the view shows JSON, check the opening line and version,
+Opening the catalogue leaves the Markdown source intact. If the view shows
+JSON, check the opening line and version,
 and make sure the script is still at the end of the note.
 
 To update, back up your populated note. Replace only the section from the
 `<!-- WCIT renderer` marker to the end with the same section of the new file.
 Keep your headings, notes and color blocks above that marker.
+
+### Edit a copy in OMN-Go
+
+Expand a row and tap **Edit copy**. The left swatch stays fixed. The right
+swatch shows your draft. Switch between **HSL** and **RGB**, drag a slider
+or tap **−** or **+** for a single step.
+
+- **H next 30°** advances to the next multiple of 30° and wraps to 0°.
+- **S 50 / 100%** sets saturation to 100% from 50–99% and to 50% otherwise.
+- **L 50%** sets lightness to 50%.
+
+If the measurement includes both colors, **WB correction** switches between
+two independent drafts. On starts from the saved corrected color. Off starts
+from the original camera color. **Undo** and **Reset** affect only the active
+draft. Closing the panel keeps both drafts until you reload or leave the page.
+
+To keep a changed color, tap **Save copy**, enter a name and tap **Save copy**
+again. OMN-Go inserts the variation directly after its source. Each variation
+has a new ID, creation time and `type` of `variation`. Its `parentId` records
+the source ID when available. Camera and WB data stay with the measurement.
+
+Saving requires write access to the note. Avoid simultaneous edits because
+OMN-Go saves the whole note. If the source block changed or appears twice,
+the editor stops the save. **Copy item** on the naming screen copies the
+variation for manual insertion above the renderer or import into WhatColorIsThis.
+The Android app keeps the color, name, timestamp and ID. Catalogue-only fields
+`type` and `parentId` are lost on Android re-export.
 
 ### Single-item format, version 1
 

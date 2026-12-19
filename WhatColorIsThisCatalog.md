@@ -8,7 +8,7 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v2. Keep this section last. -->
+<!-- WCIT renderer v3. Keep this section last. -->
 <style>
 .wcit-record { margin:0; padding:0; border-bottom:1px solid #8884; overflow-wrap:anywhere; font:inherit }
 .wcit-record > summary { display:flex; align-items:center; gap:.7em; min-height:40px; padding:0 4px; cursor:pointer; list-style:none; line-height:1.25 }
@@ -58,12 +58,19 @@ Tags: WhatColorIsThis, Colors
     return hex(m.original) && refs.has(w.reference) && Array.isArray(w.measured)
         && w.measured.length === 3 && w.measured.every(channel);
   }
-  function hsl(rgb) {
+  function toHsl(rgb, fallback = 0) {
     const [r,g,b] = rgb.map(n => n / 255);
     const hi = Math.max(r,g,b), lo = Math.min(r,g,b), delta = hi - lo, l = (hi + lo) / 2;
     const s = delta ? delta / (1 - Math.abs(2*l - 1)) : 0;
     const h = !delta ? 0 : hi === r ? (g-b)/delta : hi === g ? 2+(b-r)/delta : 4+(r-g)/delta;
-    return 'HSL(' + Math.round(60*h+360)%360 + '°, ' + Math.round(100*s) + '%, ' + Math.round(100*l) + '%)';
+    return [delta ? (60*h + 360) % 360 : fallback, 100*s, 100*l];
+  }
+  function hsl(rgb) {
+    const [h,s,l] = toHsl(rgb).map(Math.round);
+    return 'HSL(' + h%360 + '°, ' + s + '%, ' + l + '%)';
+  }
+  function rgbOf(hex) {
+    return hex.slice(1).match(/../g).map(x => parseInt(x, 16));
   }
   function add(parent, tag, text, cls) {
     const element = document.createElement(tag);
@@ -72,12 +79,12 @@ Tags: WhatColorIsThis, Colors
     parent.appendChild(element);
     return element;
   }
-  async function copy(text) {
-    if (window.omnGoCopyText) return window.omnGoCopyText(text);
+  async function copy(text, container = document.body) {
+    if (container === document.body && window.omnGoCopyText) return window.omnGoCopyText(text);
     if (navigator.clipboard) {
       try { await navigator.clipboard.writeText(text); return; } catch (_) {}
     }
-    const field = add(document.body, 'textarea', text);
+    const field = add(container, 'textarea', text);
     field.style.position = 'fixed';
     field.style.top = '0';
     try {
@@ -85,6 +92,322 @@ Tags: WhatColorIsThis, Colors
       field.select();
       if (!document.execCommand('copy')) throw Error();
     } finally { field.remove(); }
+  }
+  const fence = json => '\x60\x60\x60whatcoloristhis\n' + json + '\n\x60\x60\x60';
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    return Array.from(bytes, (n,i) => ([4,6,8,10].includes(i) ? '-' : '') +
+      n.toString(16).padStart(2,'0')).join('');
+  }
+  async function insertVariation(source, item) {
+    const name = window.omnGoCurrentNoteName?.() || window.PageName;
+    if (!name || !/^https?:$/.test(location.protocol)) throw Error();
+    const url = '/api/note?name=' + encodeURIComponent(name);
+    async function readNote() {
+      const response = await fetch(url, {cache:'no-store', redirect:'error'});
+      if (!response.ok) throw Error();
+      return (await response.text()).replace(/\r\n/g, '\n');
+    }
+    const note = await readNote();
+    const marker = note.indexOf('\n<!-- WCIT renderer v3.');
+    const block = '\n' + fence(source);
+    const start = note.indexOf(block + '\n');
+    const end = start + block.length;
+    if (start < 0 || end >= marker || start !== note.lastIndexOf(block + '\n')) {
+      return 'Source changed or repeated. Reload the note or use Copy item.';
+    }
+    // A previous POST may have succeeded even if its reply was lost.
+    if (note.includes('\n' + item + '\n')) return;
+    const content = note.slice(0,end) + '\n\n' + item + note.slice(end);
+    if (await readNote() !== note) return 'Note changed. Reload the note or use Copy item.';
+    const response = await fetch('/api/save', {
+      method:'POST', redirect:'error', body:new URLSearchParams({name, content})
+    });
+    if (!response.ok || (await response.text()).trim() !== 'Saved') throw Error();
+  }
+  // Drafts live only in this view. Keep them separate from the exported record.
+  const sessions = new WeakMap();
+  function editor(row, m, source) {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-label', 'Edit a copy of ' + m.name);
+    dialog.style.cssText = 'padding:0;margin:0;border:0;background:transparent;overflow:hidden;width:100%;height:100%;max-width:none;max-height:none';
+    const root = add(dialog, 'div', '').attachShadow({mode:'open'});
+    root.innerHTML = `<style>
+*{box-sizing:border-box}
+:host{--text:#192c29;--sub:#586a66;--accent:#115e50;--line:#d8e0dc;--pale:#eff4f1;--paper:#fff;--ground:#e8efec}
+:host{margin:0;color:var(--text);font:15px/1.35 system-ui,sans-serif}
+button,input{font:inherit;color:inherit}button{background:var(--paper);border:1px solid var(--line);border-radius:9px;min-height:42px;font-size:14px;font-weight:550;cursor:pointer;padding:0 12px;touch-action:manipulation}
+button:disabled{opacity:.44;cursor:default}button:hover:enabled{border-color:var(--accent)}button:active:enabled{filter:brightness(.93)}
+:focus-visible{outline:3px solid #42a89a;outline-offset:2px}
+[hidden]{display:none!important}
+.title,.wb,.group,.numbers,footer,.opts,.track,.label,.toolbar{display:flex;align-items:center;gap:9px}
+.title,.wb,.numbers,.label{justify-content:space-between}
+h3,p{margin:0}h3{font-size:18px;line-height:1.35;overflow-wrap:anywhere;letter-spacing:-.3px}
+.note{font-size:13px;color:var(--sub);padding:15px 0}
+#shade{position:fixed;inset:0;justify-content:center;background:#0c211e57;display:flex;align-items:flex-end}
+#sheet{background:var(--paper);border-radius:22px 22px 0 0;width:100%;max-width:480px;max-height:97%;overscroll-behavior:contain;overflow-y:auto;padding:10px 17px 16px;box-shadow:0 -4px 28px #10221c15}
+.title{min-height:47px;margin-bottom:6px}
+.icon{border:none;min-width:36px;min-height:36px;padding:0;background:transparent;font-size:23px;color:var(--sub);font-weight:400}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.paint{height:clamp(66px,11vh,104px);box-shadow:inset 0 0 0 1px #8883;border-radius:9px 0 0 9px}
+#draft{border-radius:0 9px 9px 0}
+.label{gap:2px;font-size:12px;color:var(--sub);padding:6px 0 4px;flex-wrap:wrap}
+.pair>div:first-child .label{padding-right:7px}.pair>div+div .label{padding-left:7px}
+code,output{font:14px/1.3 ui-monospace,monospace;letter-spacing:-.4px;color:var(--text);font-variant-numeric:tabular-nums}
+.wb{margin:8px 0 12px;min-height:56px;padding:7px 10px;background:var(--pale);border-radius:10px;width:100%;border:0;text-align:left}
+.wb small{display:block;font-size:12px;color:var(--sub);font-weight:400;margin-top:2px}
+.switch{width:41px;height:24px;border-radius:18px;background:#77827d;flex-shrink:0;padding:3px}
+.switch:before{content:'';display:block;width:18px;height:18px;background:white;border-radius:100%;transition:transform .12s}
+[aria-checked=true] .switch{background:var(--accent)}[aria-checked=true] .switch:before{transform:translateX(17px)}
+.group{background:var(--pale);padding:3px;gap:2px;border-radius:10px;margin:7px 0 4px}
+.group button{background:none;min-height:36px;flex:1;border:0;color:var(--sub)}
+.group [aria-pressed=true]{color:var(--accent);background:var(--paper);box-shadow:0 1px 4px #182d2526;border-radius:8px;font-weight:700}
+.track{height:50px;gap:7px}
+.track b{font-size:14px;width:13px}.track output{text-align:right;width:39px}
+.track button{font-size:20px;font-weight:450;padding:0;min-height:37px;width:37px;flex:none}
+input[type=range]{min-width:0;flex:1;appearance:none;-webkit-appearance:none;background:transparent;margin:0 3px;height:40px;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:11px;border-radius:7px;background:var(--gradient);box-shadow:inset 0 0 0 1px #8886}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:21px;height:21px;background:white;box-shadow:0 1px 3px #0004;border:2px solid #233a32;border-radius:50%;margin-top:-5px}
+input[type=range]::-moz-range-track{height:11px;border-radius:7px;background:var(--gradient)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;background:white;border:2px solid #233a32;border-radius:50%}
+.numbers{justify-content:center;color:var(--sub);font:13px monospace;margin:6px 0 12px}
+.opts{gap:6px}.opts button{min-height:40px;padding:0 3px;flex:1;font-size:13px;background:var(--pale);border:0;color:var(--accent)}
+footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-top:13px;gap:6px}
+.primary{margin-left:auto;background:var(--accent);color:white;border:0;padding:0 18px;min-height:44px}
+#form input{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;margin:6px 0;font-size:16px}
+#form{padding:12px 0 5px}
+#notice{font-size:13px;color:var(--accent);margin:8px 0}
+@media(max-height:740px){.track{height:44px}.paint{height:65px}#sheet{padding-top:5px}.wb{margin:5px 0 8px}.title{margin-bottom:2px}.numbers{margin:3px 0 8px}footer{margin-top:10px;padding-top:10px}}
+@media(max-width:365px){#sheet{padding-inline:12px}.track{gap:4px}.opts button{font-size:12px}.label code{font-size:12px}footer button{padding:0 9px}.label{font-size:11px}.wb small{font-size:11px}}
+@media(prefers-color-scheme:dark){:host{--text:#edf6f3;--sub:#bbc9c4;--accent:#8cdcc9;--line:#485b53;--pale:#293934;--paper:#182420}.primary{color:#10221c}}
+#manual{width:100%;height:7em}
+</style>
+<div id="shade"><section id="sheet">
+<div class="title"><h3 id="heading"></h3><button class="icon" aria-label="Close editor">×</button></div>
+<div class="pair"><div><div id="saved" class="paint"></div><div class="label">Saved <code id="a"></code></div></div><div><div id="draft" class="paint"></div><div class="label">Draft <code id="b"></code></div></div></div>
+<div id="controls">
+<button class="wb" role="switch" id="wb" aria-label="White balance correction"><span><span id="wbLabel"></span><small id="ref"></small></span><span class="switch"></span></button>
+<div class="group"><button id="hsl">HSL</button><button id="rgb">RGB</button></div>
+<div id="sliders"></div><div id="numbers" class="numbers"></div>
+<div class="opts"><button>H next 30°</button><button>S 50 / 100%</button><button>L 50%</button></div>
+<footer><button id="undo">Undo</button><button id="reset">Reset</button><button class="primary" id="save">Save copy</button></footer>
+</div>
+<form id="form" hidden><label for="name">Name the new variation</label><input id="name" required maxlength="100" autocomplete="off">
+<p id="notice" role="status"></p>
+<textarea id="manual" aria-label="Variation block" readonly hidden></textarea><footer><button type="button" id="back">Back</button><button type="button" id="copy">Copy item</button><button class="primary">Save copy</button></footer></form>
+</section></div>`;
+    function hexOf(rgb) {
+      return '#' + rgb.map(x => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+    function toRgb([h, s, l]) {
+      l /= 100;
+      const a = s / 100 * Math.min(l, 1 - l);
+      return [0, 8, 4].map(n => {
+        const k = (n + h / 30) % 12;
+        return Math.round(255 * (l - a * Math.max(-1, Math.min(1, k - 3, 9 - k))));
+      });
+    }
+    const $ = q => root.querySelector(q);
+    const keys = 'HSLRGB',
+      max = [359, 100, 100, 255, 255, 255],
+      units = ['°', '%', '%', '', '', ''];
+    if (!sessions.has(row)) {
+      sessions.set(row, {active:!!m.original, on:makeDraft(m.hex), off:makeDraft(m.original || m.hex)});
+    }
+    const session = sessions.get(row);
+    let tab = 0, values, drag = null;
+    function current() {
+      return session.active ? session.on : session.off;
+    }
+    // Preserve fractional HSL until the user changes that channel.
+    // Each snapshot contains [H, S, L, R, G, B].
+    function adjusted(i, n) {
+      const v = values.slice();
+      v[i] = i === 0 ? (n % 360 + 360) % 360 : Math.min(max[i], Math.max(0, n));
+      return i < 3 ? [...v.slice(0, 3), ...toRgb(v)] : [...toHsl(v.slice(3), values[0]), ...v.slice(3)];
+    }
+    function read(i) {
+      return Math.round(values[i]) % (max[i] + 1);
+    }
+    function preset(i) {
+      const x = read(i);
+      let next = 50;
+      if (i === 0) next = 30 * (Math.floor(x / 30) + 1);
+      if (i === 1 && x >= 50 && x < 100) next = 100;
+      change(adjusted(i, next));
+    }
+    function makeDraft(hex) {
+      const rgb = rgbOf(hex),
+        base = [...toHsl(rgb), ...rgb];
+      return {
+        base,
+        v: base,
+        undo: []
+      };
+    }
+    function toggleWB() {
+      if (!m.original) return;
+      session.active = !session.active;
+      drag = null;
+      update();
+    }
+    function change(next) {
+      const c = current();
+      if (next.some((v, i) => v !== c.v[i])) {
+        c.undo.push(c.v);
+        c.v = next;
+      }
+      update();
+    }
+    function undo() {
+      const c = current();
+      if (c.undo.length) c.v = c.undo.pop();
+      update();
+    }
+    function mode(t) {
+      tab = t;
+      drag = null;
+      $('#sliders').replaceChildren();
+      for (let i = t; i < t + 3; i++) {
+        const row = document.createElement('div');
+        row.className = 'track';
+        row.innerHTML = '<b>' + keys[i] + '</b><output></output><button aria-label="Decrease ' + keys[i] +
+          '">−</button><input type="range" aria-label="' + keys[i] + '" min="0" max="' + max[i] +
+          '"><button aria-label="Increase ' + keys[i] + '">+</button>';
+        const [minus, plus] = row.querySelectorAll('button');
+        minus.onclick = () => change(adjusted(i, read(i) - 1));
+        plus.onclick = () => change(adjusted(i, read(i) + 1));
+        const r = row.querySelector('input');
+        r.oninput = () => {
+          if (!drag) drag = values;
+          current().v = adjusted(i, +r.value);
+          update();
+        };
+        r.onchange = () => {
+          if (drag) current().undo.push(drag);
+          drag = null;
+          update();
+        };
+        $('#sliders').append(row);
+      }
+      update();
+    }
+    function update() {
+      const c = current();
+      const active = session.active;
+      values = c.v;
+      const rgb = values.slice(3),
+        hex = hexOf(rgb);
+      $('#a').textContent = m.hex;
+      $('#saved').style.background = m.hex;
+      $('#draft').style.background = hex;
+      $('#b').textContent = hex;
+      $('#wb').hidden = !m.original;
+      $('#wb').setAttribute('aria-checked', active);
+      $('#wbLabel').textContent = 'WB correction · ' + (active ? 'On' : 'Off');
+      $('#ref').textContent = active ? refs.get(m.wb.reference) + ' · Corrected base' : 'Before correction · ' + m.original;
+      $('#rgb').setAttribute('aria-pressed', tab === 3);
+      $('#hsl').setAttribute('aria-pressed', tab === 0);
+      root.querySelectorAll('.track').forEach((row, k) => {
+        const i = tab + k,
+          n = read(i);
+        row.querySelector('output').textContent = n + units[i];
+        const r = row.querySelector('input');
+        r.value = n;
+        const stops = Array.from({length:13}, (_, j) => hexOf(adjusted(i, max[i] * j / 12).slice(3)));
+        r.style.setProperty('--gradient', 'linear-gradient(90deg,' + stops.join(',') + ')');
+        row.children[2].disabled = i > 0 && n === 0;
+        row.children[4].disabled = i > 0 && n === max[i];
+      });
+      $('#numbers').textContent = tab ? 'HSL   ' + read(0) + '°  /  ' + read(1) + '%  /  ' + read(2) + '%' :
+        'RGB   ' + rgb.join('  /  ');
+      $('#undo').disabled = !c.undo.length;
+      $('#reset').disabled = values.every((n, i) => n === c.base[i]);
+      $('#save').disabled = hex === m.hex.toUpperCase();
+    }
+    let pending, busy = false;
+    const form = $('#form'), input = $('#name'), notice = $('#notice');
+    function back() {
+      form.hidden = true;
+      $('#controls').hidden = false;
+      $('#save').focus();
+    }
+    function close() {
+      if (busy) return;
+      dialog.close();
+      dialog.remove();
+    }
+    dialog.oncancel = e => {
+      e.preventDefault();
+      if (!busy) form.hidden ? close() : back();
+    };
+    $('.icon').onclick = close;
+    $('#shade').onclick = e => { if (e.target === $('#shade')) close(); };
+    $('#wb').onclick = toggleWB;
+    $('#hsl').onclick = () => mode(0);
+    $('#rgb').onclick = () => mode(3);
+    root.querySelectorAll('.opts button').forEach((button,i) => button.onclick = () => preset(i));
+    $('#undo').onclick = undo;
+    $('#reset').onclick = () => change(current().base);
+    $('#back').onclick = back;
+    $('#save').onclick = () => {
+      $('#controls').hidden = true;
+      form.hidden = false;
+      notice.textContent = 'Save a new color after this entry or copy its Markdown block.';
+      $('#manual').hidden = true;
+      if (!input.value) input.value = m.name.slice(0, 88) + ' · variation';
+      input.focus();
+      input.select();
+    };
+    input.oninput = () => { $('#manual').hidden = true; notice.textContent = ''; };
+    async function submit(save) {
+      if (busy) return;
+      const name = input.value.trim(), hex = hexOf(values.slice(3));
+      if (!name) { notice.textContent = 'Enter a name.'; input.focus(); return; }
+      if (pending?.name !== name || pending.hex !== hex) {
+        pending = {version:1, id:uuid(), type:'variation', name, timestamp:Date.now(), hex};
+        if (typeof m.id === 'string' && m.id) pending.parentId = m.id;
+      }
+      const json = JSON.stringify(pending, null, 2).replace(/[\x60\x27<>&/]/g,
+        ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4,'0'));
+      const item = fence(json);
+      busy = true;
+      form.inert = true;
+      try {
+        if (!save) {
+          await copy(item, dialog);
+          notice.textContent = 'Copied. Paste the block above the renderer in the note source.';
+          return;
+        }
+        notice.textContent = 'Saving…';
+        const problem = await insertVariation(source, item);
+        if (problem) { notice.textContent = problem; return; }
+        const added = render(pending, json);
+        row.after(added);
+        busy = false;
+        close();
+        added.querySelector('summary').focus();
+      } catch (_) {
+        notice.textContent = save ? 'Save unconfirmed. Check the note before retrying or use Copy item.'
+          : 'Select and copy the block below.';
+        if (!save) {
+          $('#manual').hidden = false;
+          $('#manual').value = item;
+        }
+      } finally {
+        busy = false;
+        form.inert = false;
+      }
+    }
+    $('#copy').onclick = () => submit(false);
+    form.onsubmit = e => { e.preventDefault(); submit(true); };
+    $('#heading').textContent = m.name;
+    mode(0);
+    document.body.append(dialog);
+    dialog.showModal();
   }
   function render(m, source) {
     const row = document.createElement('details');
@@ -110,9 +433,9 @@ Tags: WhatColorIsThis, Colors
       add(part, 'span', label);
       add(part, 'span', value, 'wcit-data');
     }
-    swatch(m.hex, m.wb ? 'Corrected' : 'Color');
+    swatch(m.hex, m.type === 'variation' ? 'Variation' : m.wb ? 'Corrected' : 'Color');
     if (m.original) swatch(m.original, 'Original');
-    const rgb = m.hex.slice(1).match(/../g).map(x => parseInt(x, 16));
+    const rgb = rgbOf(m.hex);
     const rgbText = 'RGB(' + rgb.join(', ') + ')';
     add(card, 'div', rgbText + '\n' + hsl(rgb), 'wcit-data');
     const lines = [];
@@ -127,13 +450,17 @@ Tags: WhatColorIsThis, Colors
         'Torch ' + (m.flash ? 'on' : 'off') + ' · ' + m.sampleSize + ' × ' + m.sampleSize + ' px',
         'WhatColorIsThis ' + m.appVersion);
     }
+    if (typeof m.parentId === 'string') lines.push('Parent ' + m.parentId);
     if (typeof m.id === 'string') lines.push('ID ' + m.id);
     if (lines.length) add(card, 'div', lines.join('\n'), 'wcit-data');
     const bar = add(card, 'div', '', 'wcit-actions');
+    const edit = add(bar, 'button', 'Edit copy');
+    edit.type = 'button';
+    edit.onclick = () => editor(card.parentElement, m, source);
     const status = document.createElement('span');
     status.setAttribute('role', 'status');
     for (const [label, value] of [['Copy HEX',m.hex],['Copy RGB',rgbText],
-        ['Copy item','```whatcoloristhis\n' + source + '\n```']]) {
+        ['Copy item',fence(source)]]) {
       const button = add(bar, 'button', label);
       button.type = 'button';
       button.onclick = async () => {
