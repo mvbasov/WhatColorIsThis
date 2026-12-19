@@ -29,6 +29,18 @@ public final class WhiteBalanceTest {
             for (int i = 0; i < 6; i++) check(!wb.add(bad));
             check(!wb.add(gray));
         }
+        // Alternating exposure used to reset the reference on every frame.
+        WhiteBalance varying = new WhiteBalance();
+        check(varying.failure().contains("No paper samples"));
+        int dim = Color.rgb(100, 90, 80);
+        for (int i = 0; i < 4; i++) check(!varying.add(i % 2 == 0 ? warm : dim));
+        check(varying.add(warm));
+        check(varying.apply(warm) == gray);
+        WhiteBalance rejected = new WhiteBalance();
+        check(!rejected.add(0xfffafafa) && rejected.failure().contains("too bright"));
+        check(!rejected.add(0xff202020) && rejected.failure().contains("too dark"));
+        check(!rejected.add(0xffcc5555) && rejected.failure().contains("color cast"));
+        check(!rejected.add(gray) && rejected.failure().contains("stable"));
         WhiteBalance moving = new WhiteBalance();
         for (int i = 0; i < 10; i++) check(!moving.add(i % 2 == 0 ? warm : cool));
         for (int i = 0; i < 3; i++) check(!moving.add(cool));

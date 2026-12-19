@@ -288,16 +288,21 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                                                    TotalCaptureResult result) {
                         if (pending != reference || lockedAt != Long.MAX_VALUE) return;
                         Long time = result.get(CaptureResult.SENSOR_TIMESTAMP);
-                        if (time != null && Boolean.TRUE.equals(result.get(CaptureResult.CONTROL_AWB_LOCK))) {
+                        Integer state = result.get(CaptureResult.CONTROL_AWB_STATE);
+                        boolean locked = Boolean.TRUE.equals(result.get(CaptureResult.CONTROL_AWB_LOCK))
+                                || (state != null && state == CaptureResult.CONTROL_AWB_STATE_LOCKED);
+                        if (locked && time != null) {
                             lockedAt = time;
                         }
                     }
                 }, null);
                 textureView.postDelayed(() -> {
-                    if (pending == reference) balanceFailed();
+                    if (pending != reference) return;
+                    balanceFailed(lockedAt == Long.MAX_VALUE
+                            ? "Camera did not confirm a timestamped WB lock." : reference.failure());
                 }, 4000);
             } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-                balanceFailed();
+                balanceFailed("Camera rejected the WB lock request.");
             }
         });
     }
@@ -307,7 +312,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         try {
             captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
         } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-            balanceFailed();
+            balanceFailed("Camera could not resume the calibrated preview.");
             return;
         }
         balance = reference;
@@ -320,9 +325,9 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         activity.showWhiteBalance(false, true);
     }
 
-    private void balanceFailed() {
+    private void balanceFailed(String reason) {
         resetBalance();
-        Toast.makeText(activity, "Cannot calibrate. Check the light and try again.", Toast.LENGTH_LONG).show();
+        Toast.makeText(activity, reason, Toast.LENGTH_LONG).show();
     }
 
     private void resetBalance() {

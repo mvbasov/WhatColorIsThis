@@ -4,20 +4,36 @@ import android.graphics.Color;
 
 final class WhiteBalance {
     private int count, red, green, blue;
+    private String issue = "No paper samples after WB lock.";
+    private int lastColor;
+
+    String failure() {
+        return lastColor == 0 ? issue : issue + " " + ColorUtils.rgb(lastColor);
+    }
+
     float r = 1, g = 1, b = 1;
 
     // Require five consecutive stable, reasonably neutral paper samples.
     boolean add(int color) {
         int x = Color.red(color), y = Color.green(color), z = Color.blue(color);
         int low = Math.min(x, Math.min(y, z)), high = Math.max(x, Math.max(y, z));
-        if (low < 64 || high >= 250 || high > 1.6f * low) {
+        lastColor = color;
+        if (high >= 250 || low < 64 || high > 1.6f * low) {
+            issue = high >= 250 ? "Paper too bright. Avoid glare."
+                    : low < 64 ? "Paper too dark. Add light."
+                    : "Strong color cast. Check paper and lighting.";
             clear();
             return false;
         }
-        if (count > 0 && (Math.abs(x - red / count) > 8
-                || Math.abs(y - green / count) > 8 || Math.abs(z - blue / count) > 8)) {
+        // Exposure is automatic. Compare channel proportions at a common brightness.
+        float scale = 540f / (x + y + z);
+        float previous = count == 0 ? 0 : 540f / (red + green + blue);
+        if (count > 0 && (Math.abs(x * scale - red * previous) > 8
+                || Math.abs(y * scale - green * previous) > 8
+                || Math.abs(z * scale - blue * previous) > 8)) {
             clear();
         }
+        issue = "Need five stable samples. Hold still in steady light.";
         red += x;
         green += y;
         blue += z;
