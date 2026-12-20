@@ -8,8 +8,9 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v4. Keep this section last. -->
+<!-- WCIT renderer v5. Keep this section last. -->
 <style>
+#wcit-add { display:block; margin:0 0 4px auto; color:inherit; background:transparent; border:1px solid #888a; border-radius:8px; width:44px; height:44px; font:24px system-ui; cursor:pointer }
 .wcit-record { margin:0; padding:0; border-bottom:1px solid #8884; overflow-wrap:anywhere; font:inherit }
 .wcit-record > summary { display:flex; align-items:center; gap:.7em; min-height:40px; padding:0 4px; cursor:pointer; list-style:none; line-height:1.25 }
 .wcit-record > summary::-webkit-details-marker { display:none }
@@ -48,6 +49,8 @@ Tags: WhatColorIsThis, Colors
   function valid(m) {
     if (!m || m.version !== 1 || !hex(m.hex) || typeof m.name !== 'string' || !m.name.trim()
         || !Number.isSafeInteger(m.timestamp) || m.timestamp < 0 || m.timestamp > 8640000000000000) return false;
+    if ('id' in m && (typeof m.id !== 'string' ||
+        !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(m.id) || !/[1-9a-f]/i.test(m.id))) return false;
     if ('device' in m) {
       const d = m.device;
       if (!d || ![d.manufacturer,d.model,d.camera,m.appVersion].every(x => typeof x === 'string')
@@ -105,6 +108,71 @@ Tags: WhatColorIsThis, Colors
     return Array.from(bytes, (n,i) => ([4,6,8,10].includes(i) ? '-' : '') +
       n.toString(16).padStart(2,'0')).join('');
   }
+  function hexOf(rgb) {
+    return '#' + rgb.map(x => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+  function toRgb([h, s, l]) {
+    l /= 100;
+    const a = s / 100 * Math.min(l, 1 - l);
+    return [0, 8, 4].map(n => {
+      const k = (n + h / 30) % 12;
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(1, k - 3, 9 - k))));
+    });
+  }
+  function parseColor(text) {
+    const value = text.trim();
+    if (/^#?[0-9a-f]{6}$/i.test(value)) return '#' + value.slice(-6).toUpperCase();
+    if (/^#[0-9a-f]{3}$/i.test(value)) return value.toUpperCase().replace(/[0-9A-F]/g, '$&$&');
+    const pair = /^(#[0-9a-f]{6})\s+(rgb\([\d,\s]+\))$/i.exec(value);
+    if (pair) return parseColor(pair[2]) === pair[1].toUpperCase() ? pair[1].toUpperCase() : null;
+    const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(value);
+    if (rgb) {
+      const channels = rgb.slice(1).map(Number);
+      return channels.every(channel) ? hexOf(channels) : null;
+    }
+    const hsl = /^hsl\(\s*(\d{1,3})°?\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*\)$/i.exec(value);
+    if (hsl && +hsl[1] <= 360 && +hsl[2] <= 100 && +hsl[3] <= 100) return hexOf(toRgb(hsl.slice(1).map(Number)));
+    return parseRecord(value);
+  }
+  function parseRecord(value) {
+    const block = /^\x60{3}whatcoloristhis\r?\n([\s\S]+)\r?\n\x60{3}$/.exec(value);
+    try {
+      const item = JSON.parse(block ? block[1] : value);
+      return valid(item) ? item : null;
+    } catch (_) { return null; }
+  }
+  async function readColor() {
+    if (!navigator.clipboard?.readText) return {status:'Clipboard API unavailable'};
+    try {
+      const text = await Promise.race([
+        navigator.clipboard.readText(),
+        new Promise((_, reject) => setTimeout(() => reject(new DOMException('Timeout', 'TimeoutError')), 3500))
+      ]);
+      const color = parseColor(text);
+      return {color, status:color ? 'Clipboard color' : text.trim() ? 'Unrecognized color' : 'No text returned'};
+    } catch (error) {
+      return {status:'Clipboard read failed (' + error.name + ')'};
+    }
+  }
+  const plus = document.createElement('button');
+  plus.id = 'wcit-add';
+  plus.type = 'button';
+  plus.textContent = '+';
+  plus.setAttribute('aria-label', 'Add color');
+  (empty || blocks[0]?.parentElement || document.currentScript).before(plus);
+  plus.onclick = async () => {
+    plus.disabled = true;
+    try {
+      const {color, status} = await readColor();
+      openColor(color, status);
+    } finally {
+      plus.disabled = false;
+    }
+  };
+  function openColor(color, status) {
+    const seed = color && typeof color === 'object' ? color : {name:'New color', hex:color || '#808080'};
+    editor(null, seed, null, status);
+  }
   let writing = false;
   async function updateNote(source, change) {
     if (writing) return 'A save is in progress. Try again shortly.';
@@ -125,23 +193,39 @@ Tags: WhatColorIsThis, Colors
       return (await response.text()).replace(/\r\n/g, '\n');
     }
     const note = await readNote();
-    const marker = note.indexOf('\n<!-- WCIT renderer v4.');
-    const block = '\n' + fence(source);
-    const start = note.indexOf(block + '\n');
-    const end = start + block.length;
-    if (start < 0 || end >= marker || start !== note.lastIndexOf(block + '\n')) {
-      return 'Source changed or repeated. Reload the note.';
-    }
+    const marker = note.indexOf('\n<!-- WCIT renderer v5.');
+    if (marker < 0) return 'Renderer changed. Reload the note.';
+    let start = marker, end = marker;
+    if (source !== null) {
+      const block = '\n' + fence(source);
+      start = note.indexOf(block + '\n');
+      end = start + block.length;
+      if (start < 0 || end >= marker || start !== note.lastIndexOf(block + '\n')) {
+        return 'Source changed or repeated. Reload the note.';
+      }
+    } else if (change.remove) throw Error();
     let content;
     if (change.remove) {
       // Remove only the selected fence and one adjacent line break.
       content = note.slice(0,start) + note.slice(end);
     } else {
       const item = change.insert;
+      if (change.id) {
+        const records = /^\x60{3}whatcoloristhis\n([\s\S]*?)\n\x60{3}$/gm;
+        for (const match of note.slice(0,marker).matchAll(records)) {
+          let existing;
+          try { existing = JSON.parse(match[1]); } catch (_) { continue; }
+          if (typeof existing?.id === 'string' && existing.id.toLowerCase() === change.id.toLowerCase()) {
+            return 'This ID is already in the catalogue.';
+          }
+        }
+      }
       // A previous POST may have succeeded even if its reply was lost.
       if (note.includes('\n' + item + '\n')) return;
-      const top = note.indexOf('\n' + fence(sources.get(firstRow())) + '\n');
-      if (top < 0 || top > start || top !== note.indexOf('\n\x60\x60\x60whatcoloristhis\n')) {
+      const first = firstRow();
+      const firstFence = note.indexOf('\n\x60\x60\x60whatcoloristhis\n');
+      const top = first ? note.indexOf('\n' + fence(sources.get(first)) + '\n') : marker;
+      if (top < 0 || top > start || (first ? top !== firstFence : firstFence !== -1)) {
         return 'The first entry changed. Reload the note or use Copy item.';
       }
       content = note.slice(0,top) + '\n' + item + '\n' + note.slice(top);
@@ -154,9 +238,12 @@ Tags: WhatColorIsThis, Colors
   }
   // Drafts live only in this view. Keep them separate from the exported record.
   const sessions = new WeakMap();
-  function editor(row, m, source) {
+  function editor(row, m, source, status) {
+    const creating = row === null;
+    const record = creating && m.version === 1;
+    const key = row || m;
     const dialog = document.createElement('dialog');
-    dialog.setAttribute('aria-label', 'Edit a copy of ' + m.name);
+    dialog.setAttribute('aria-label', creating ? m.name : 'Edit a copy of ' + m.name);
     dialog.style.cssText = 'padding:0;margin:0;border:0;background:transparent;overflow:hidden;width:100%;height:100%;max-width:none;max-height:none';
     const root = add(dialog, 'div', '').attachShadow({mode:'open'});
     root.innerHTML = `<style>
@@ -201,7 +288,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;background:white;bord
 .opts{gap:6px}.opts button{min-height:40px;padding:0 3px;flex:1;font-size:13px;background:var(--pale);border:0;color:var(--accent)}
 footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-top:13px;gap:6px}
 .primary{margin-left:auto;background:var(--accent);color:white;border:0;padding:0 18px;min-height:44px}
-#form input{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;margin:6px 0;font-size:16px}
+#form input,#paste{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;margin:6px 0;font-size:16px}
 #form{padding:12px 0 5px}
 #notice{font-size:13px;color:var(--accent);margin:8px 0}
 @media(max-height:740px){.track{height:44px}.paint{height:65px}#sheet{padding-top:5px}.wb{margin:5px 0 8px}.title{margin-bottom:2px}.numbers{margin:3px 0 8px}footer{margin-top:10px;padding-top:10px}}
@@ -213,6 +300,8 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
 <div class="title"><h3 id="heading"></h3><button class="icon" aria-label="Close editor">×</button></div>
 <div class="pair"><div><div id="saved" class="paint"></div><div class="label">Saved <code id="a"></code></div></div><div><div id="draft" class="paint"></div><div class="label">Draft <code id="b"></code></div></div></div>
 <div id="controls">
+<div id="seed" hidden><button id="import" type="button" hidden>Import original</button> <small id="origin" role="status"></small>
+<input id="paste" aria-label="Paste a color" placeholder="Long-press to paste a color" autocomplete="off" spellcheck="false"></div>
 <button class="wb" role="switch" id="wb" aria-label="White balance correction"><span><span id="wbLabel"></span><small id="ref"></small></span><span class="switch"></span></button>
 <div class="group"><button id="hsl">HSL</button><button id="rgb">RGB</button></div>
 <div id="sliders"></div><div id="numbers" class="numbers"></div>
@@ -223,25 +312,14 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
 <p id="notice" role="status"></p>
 <textarea id="manual" aria-label="Variation block" readonly hidden></textarea><footer><button type="button" id="back">Back</button><button type="button" id="copy">Copy item</button><button class="primary">Save copy</button></footer></form>
 </section></div>`;
-    function hexOf(rgb) {
-      return '#' + rgb.map(x => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
-    }
-    function toRgb([h, s, l]) {
-      l /= 100;
-      const a = s / 100 * Math.min(l, 1 - l);
-      return [0, 8, 4].map(n => {
-        const k = (n + h / 30) % 12;
-        return Math.round(255 * (l - a * Math.max(-1, Math.min(1, k - 3, 9 - k))));
-      });
-    }
     const $ = q => root.querySelector(q);
     const keys = 'HSLRGB',
       max = [359, 100, 100, 255, 255, 255],
       units = ['°', '%', '%', '', '', ''];
-    if (!sessions.has(row)) {
-      sessions.set(row, {active:!!m.original, on:makeDraft(m.hex), off:makeDraft(m.original || m.hex)});
+    if (!sessions.has(key)) {
+      sessions.set(key, {active:!!m.original, on:makeDraft(m.hex), off:makeDraft(m.original || m.hex)});
     }
-    const session = sessions.get(row);
+    const session = sessions.get(key);
     let tab = 0, values, drag = null;
     function current() {
       return session.active ? session.on : session.off;
@@ -350,7 +428,8 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
         'RGB   ' + rgb.join('  /  ');
       $('#undo').disabled = !c.undo.length;
       $('#reset').disabled = values.every((n, i) => n === c.base[i]);
-      $('#save').disabled = hex === m.hex.toUpperCase();
+      $('#import').disabled = hex !== m.hex.toUpperCase();
+      $('#save').disabled = !creating && hex === m.hex.toUpperCase();
     }
     let pending, busy = false;
     const form = $('#form'), input = $('#name'), notice = $('#notice');
@@ -382,7 +461,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       form.hidden = false;
       notice.textContent = 'Save a new color at the top of the list or copy its Markdown block.';
       $('#manual').hidden = true;
-      if (!input.value) input.value = m.name.slice(0, 88) + ' · variation';
+      if (!input.value) input.value = creating && !record ? hexOf(values.slice(3)) : m.name.slice(0, 88) + ' · variation';
       input.focus();
       input.select();
     };
@@ -392,14 +471,20 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       const name = input.value.trim(), hex = hexOf(values.slice(3));
       if (!name) { notice.textContent = 'Enter a name.'; input.focus(); return; }
       if (pending?.name !== name || pending.hex !== hex) {
-        pending = {version:1, id:uuid(), type:'variation', name, timestamp:Date.now(), hex};
+        pending = {version:1, id:uuid(), name, timestamp:Date.now(), hex};
+        if (!creating || record) pending.type = 'variation';
         if (typeof m.id === 'string' && m.id) pending.parentId = m.id;
       }
-      const json = JSON.stringify(pending, null, 2).replace(/[\x60\x27<>&/]/g,
+      await storeItem(pending, save, notice);
+    }
+    async function storeItem(entry, save, notice) {
+      if (busy) return;
+      const json = JSON.stringify(entry, null, 2).replace(/[\x60\x27<>&/]/g,
         ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4,'0'));
       const item = fence(json);
       busy = true;
       form.inert = true;
+      $('#controls').inert = true;
       try {
         if (!save) {
           await copy(item, dialog);
@@ -407,10 +492,13 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
           return;
         }
         notice.textContent = 'Saving…';
-        const problem = await updateNote(source, {insert:item});
+        const problem = await updateNote(source, {insert:item, id:entry === m ? m.id : null});
         if (problem) { notice.textContent = problem; return; }
-        const added = render(pending, json);
-        firstRow().before(added);
+        const added = render(entry, json);
+        const first = firstRow();
+        if (first) first.before(added);
+        else plus.after(added);
+        if (empty) empty.hidden = true;
         busy = false;
         close();
         added.querySelector('summary').focus();
@@ -424,10 +512,43 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       } finally {
         busy = false;
         form.inert = false;
+        $('#controls').inert = false;
       }
     }
     $('#copy').onclick = () => submit(false);
     form.onsubmit = e => { e.preventDefault(); submit(true); };
+    if (creating) {
+      $('#save').textContent = $('#form .primary').textContent = 'Save';
+      $('#form label').textContent = 'Name the new color';
+      $('#manual').setAttribute('aria-label', 'Color block');
+      $('#a').parentElement.firstChild.textContent = 'Start ';
+      $('#seed').hidden = false;
+      $('#origin').textContent = status === 'Clipboard color' ? status : status + ' · using grey';
+      if (record) {
+        $('#origin').textContent = 'WhatColorIsThis · ' + (m.id ? 'ID ' + m.id.slice(0,8) : 'legacy record');
+        $('#import').hidden = !m.id;
+        $('#import').onclick = () => storeItem(m, true, $('#origin'));
+      }
+      function pasteColor(text) {
+        const color = parseColor(text);
+        $('#paste').value = '';
+        if (!color) { $('#origin').textContent = 'Unrecognized color. Try pasting HEX or RGB.'; return; }
+        if (record || typeof color === 'object') {
+          close();
+          openColor(color, 'Clipboard color');
+          return;
+        }
+        $('#origin').textContent = 'Pasted ' + color;
+        change(makeDraft(color).v);
+      }
+      // A single-line input strips the line breaks in a copied Markdown block.
+      $('#paste').onpaste = e => {
+        if (!e.clipboardData) return;
+        e.preventDefault();
+        pasteColor(e.clipboardData.getData('text/plain'));
+      };
+      $('#paste').oninput = e => pasteColor(e.target.value);
+    }
     $('#heading').textContent = m.name;
     mode(0);
     document.body.append(dialog);

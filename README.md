@@ -141,6 +141,32 @@ To update, back up your populated note. Replace only the section from the
 `<!-- WCIT renderer` marker to the end with the same section of the new file.
 Keep your headings, notes and color blocks above that marker.
 
+### Add a color in OMN-Go
+
+Tap **+** to open the editor. Only this tap requests clipboard text. The
+editor accepts HEX (`#abc`, `#12AB34`, `12AB34`), `RGB(18, 171, 52)`,
+`HSL(120°, 100%, 50%)` or the combined HEX and RGB text
+copied by tapping a history entry.
+
+For a complete record, press and hold a history entry and select **Export
+item**. The editor accepts one WhatColorIsThis block or its JSON. Use
+**Import original** to keep the original ID, time, name and all available
+WB and device details. This requires an ID and an unchanged color. The
+catalogue checks for duplicate IDs. **Save** creates a separate color
+with a new ID, even when you keep the original shade.
+
+If clipboard reading fails or the text is invalid, the editor starts at
+neutral grey (`#808080`). Long-press the paste field and choose **Paste**
+to supply a color manually. You can also use the sliders. Tap **Save**,
+check the name and tap **Save** again. The color goes to the top with a
+new ID and no camera, WB or parent data. You can save the starting color
+unchanged. Closing without saving leaves the note unchanged.
+
+To check clipboard support on Android, open `WhatColorIsThisClipboardTest.md`
+as a separate OMN-Go note. Use **Export item** on one history entry, then tap **+** in the test note.
+The test reports automatic reading and manual pasting separately.
+It does not save clipboard text or modify your catalogue.
+
 ### Edit a copy in OMN-Go
 
 Expand a row and tap **Edit copy**. The left swatch stays fixed. The right
