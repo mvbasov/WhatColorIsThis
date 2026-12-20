@@ -22,6 +22,7 @@ In WhatColorIsThis, press and hold one history entry and choose **Export item**.
   function valid(m) {
     if (!m || m.version !== 1 || !hex(m.hex) || typeof m.name !== 'string' || !m.name.trim()
         || !Number.isSafeInteger(m.timestamp) || m.timestamp < 0 || m.timestamp > 8640000000000000) return false;
+    if ('note' in m && typeof m.note !== 'string') return false;
     if ('id' in m && (typeof m.id !== 'string' ||
         !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(m.id) || !/[1-9a-f]/i.test(m.id))) return false;
     if ('device' in m) {

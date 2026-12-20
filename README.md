@@ -50,9 +50,14 @@ History holds up to 50 colors. Saving a new color when history is full
 removes the oldest entry. The default name is the capture date and time.
 
 - Tap a saved color to copy its HEX and RGB values.
-- Press and hold a color to rename it, view details, export, share or delete it.
-- Only the name can change. Clear the name to restore the capture date and time.
+- Press and hold a color to rename it, edit its note, view details, export, share or delete it.
+- Only the name and note can change. Clear the name to restore the capture date and time.
   Create color variants separately and give each variant a new ID.
+
+Choose **Note** to write a multiline note, for example the paint brand,
+finish or location. Save an empty note to remove it. **Details** shows
+the note. Export and Share include it. Tapping a color still copies only
+HEX and RGB.
 
 Each capture gets a UUID, even if another capture has the same RGB and time.
 Find it in **Details**. Renaming preserves the ID, time and measurement data.
@@ -141,6 +146,18 @@ To update, back up your populated note. Replace only the section from the
 `<!-- WCIT renderer` marker to the end with the same section of the new file.
 Keep your headings, notes and color blocks above that marker.
 
+### Notes on colors
+
+Expand a color and select **Add note** or **Edit note**. Enter plain text
+and select **Save note**. Clear the text and save to remove the note.
+This updates the same record in place and keeps its ID and measurement.
+When creating a variation, the form starts with the source note. Change
+or clear it before saving. Each copy has its own note.
+
+The catalogue and Android history are separate. **Copy item** and
+**Export item** transfer the note with the color. Importing a duplicate
+ID still skips the record, so it cannot overwrite a local note.
+
 ### Add a color in OMN-Go
 
 Tap **+** to open the editor. Only this tap requests clipboard text. The
@@ -150,7 +167,7 @@ copied by tapping a history entry.
 
 For a complete record, press and hold a history entry and select **Export
 item**. The editor accepts one WhatColorIsThis block or its JSON. Use
-**Import original** to keep the original ID, time, name and all available
+**Import original** to keep the original ID, time, name, note and all available
 WB and device details. This requires an ID and an unchanged color. The
 catalogue checks for duplicate IDs. **Save** creates a separate color
 with a new ID, even when you keep the original shade.
@@ -196,7 +213,7 @@ Saving and deleting require write access to the note. Avoid simultaneous edits b
 OMN-Go saves the whole note. If the source block changed or appears twice,
 the editor stops the save. **Copy item** on the naming screen copies the
 variation for manual insertion above the renderer or import into WhatColorIsThis.
-The Android app keeps the color, name, timestamp and ID. Catalogue-only fields
+The Android app keeps the color, name, note, timestamp and ID. Catalogue-only fields
 `type` and `parentId` are lost on Android re-export.
 
 ### Single-item format, version 1
@@ -209,6 +226,7 @@ The following example uses illustrative measurement data.
   "version": 1,
   "id": "9cfc8d86-24ad-48f0-8001-87cf6b2da432",
   "name": "Oak",
+  "note": "Kitchen shelf\nMatte finish",
   "timestamp": 1797704130000,
   "hex": "#B4875A",
   "original": "#C88750",
@@ -224,6 +242,10 @@ The following example uses illustrative measurement data.
 }
 ```
 ````
+
+The optional `note` field is a plain text string. Empty notes are omitted.
+Older records without notes remain valid. Use Android version 2.17.0 or
+later to retain notes when saving and exporting records.
 
 New exports include a UUID in `id`. Older blocks can omit it.
 Required fields are `version`, `name`, `timestamp` (Unix milliseconds) and

@@ -41,6 +41,7 @@ final class ColorHistory {
         final boolean flash;
         final int sampleSize;
         String name;
+        String note = "";
 
         ColorEntry(int color, String name, long timestamp) {
             this(UUID.randomUUID(), color, name, timestamp, null, null, null, null, false, 0);
@@ -152,6 +153,7 @@ final class ColorHistory {
         JSONObject obj = new JSONObject();
         obj.put("id", e.id.toString());
         obj.put("name", e.name);
+        if (!e.note.isEmpty()) obj.put("note", e.note);
         obj.put("hex", ColorUtils.hex(e.color));
         if (forExport) {
             obj.put("rgb", new JSONArray().put(Color.red(e.color))
@@ -272,8 +274,10 @@ final class ColorHistory {
         } else if (obj.has("flash") || obj.has("sampleSize") || obj.has("appVersion")) {
             throw new JSONException("Missing device");
         }
-        return new ColorEntry(id, color, name, ts, readBalance(obj), obj.optString("original", null),
+        ColorEntry entry = new ColorEntry(id, color, name, ts, readBalance(obj), obj.optString("original", null),
                 device, appVersion, flash, size);
+        if (obj.has("note")) entry.note = text(obj, "note");
+        return entry;
     }
 
     private static final String FENCE = "```whatcoloristhis\n";

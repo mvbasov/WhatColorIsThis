@@ -28,11 +28,16 @@ public final class MeasurementTest {
                 .put("model", "Phone").put("camera", "0");
         ColorEntry sample = new ColorEntry(java.util.UUID.randomUUID(), 0xffb4875a, "Дуб · Oak",
                 1797704130000L, wb, "#C88750", device, "2.14.0", true, 21);
+        String plain = ColorHistory.exportItem(sample);
+        check(!plain.contains("\"note\"") && ColorHistory.importItem(plain).note.isEmpty());
+        sample.note = "Стол · oak\n\"West\" ``` <script> https://example.org";
         String block = ColorHistory.exportItem(sample);
+        check(!block.contains("<script>") && !block.contains("://"));
         String json = block.substring(block.indexOf('{'), block.lastIndexOf('}') + 1);
         for (String input : List.of(block, json, block.replace("\n", "\r\n"))) {
             ColorEntry restored = ColorHistory.importItem(input);
             check(ColorHistory.exportItem(restored).equals(block));
+            check(restored.note.equals(sample.note));
             check(restored.timestamp == sample.timestamp && restored.color == sample.color);
             check(restored.flash && restored.sampleSize == 21 && restored.original.equals("#C88750"));
             check(restored.wb.getDouble("r") == (double) 0.9f);
@@ -50,6 +55,9 @@ public final class MeasurementTest {
         ColorEntry copy = ColorHistory.parseStored(store.storedValue()).get(0);
         check(copy.id.equals(sample.id) && copy.timestamp == sample.timestamp);
         check(copy.name.equals("Wood") && copy.wb.getDouble("r") == (double) 0.9f);
+        check(copy.note.equals(sample.note));
+        copy.note = "";
+        check(ColorHistory.importItem(ColorHistory.exportItem(copy)).note.isEmpty());
         check(copy.original.equals(sample.original) && copy.color == sample.color);
         for (Object id : List.of("", "bad", 123, "1-2-3-4-5", "00000000-0000-0000-0000-000000000000"))
             reject(new JSONObject(json).put("id", id).toString());
@@ -62,7 +70,7 @@ public final class MeasurementTest {
         reject(block.replace("whatcoloristhis", "json"));
         reject(json + " text");
         for (Object[] pair : new Object[][]{{"version", 2}, {"sampleSize", 4}, {"hex", "#ff"},
-                {"timestamp", -1}, {"name", false}, {"flash", "true"}, {"original", "#123"}})
+                {"timestamp", -1}, {"note", 12}, {"note", JSONObject.NULL}, {"name", false}, {"flash", "true"}, {"original", "#123"}})
             reject(new JSONObject(json).put((String) pair[0], pair[1]).toString());
         for (Object[] pair : new Object[][]{{"measured", new JSONArray("[0,0,256]")},
                 {"r", 0}, {"g", "1"}, {"reference", "unknown"}}) {

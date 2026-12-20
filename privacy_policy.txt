@@ -13,7 +13,7 @@ not save photos or videos.
 Local storage
 
 The app stores your settings and up to 50 colors in its private storage.
-Each saved color includes a name, timestamp and measurement ID.
+Each saved color includes a name, timestamp, measurement ID and optional note.
 The ID identifies one record and is included in exports. Captures also include
 the phone manufacturer and model, camera ID, torch setting, sample size
 and app version. Calibrated colors include the original RGB, reference
@@ -24,6 +24,7 @@ Clipboard
 
 When you tap the color readout or a saved color, the app copies the HEX
 and RGB values to the system clipboard. Export item copies one record.
+Notes are included when you export or share records.
 Copy all and Export JSON copy the full history, including saved measurement
 and device information. The app reads the clipboard when you tap Import.
 

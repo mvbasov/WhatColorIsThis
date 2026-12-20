@@ -145,18 +145,18 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
     private void showActions(int position) {
         ColorEntry entry = history.get(position);
         String hex = ColorUtils.hex(entry.color);
-        String[] actions = {"Rename", "Details", "Export item", "Share", "Delete"};
+        String[] actions = {"Rename", "Note", "Details", "Export item", "Share", "Delete"};
         new AlertDialog.Builder(activity)
                 .setTitle(entry.name + " (" + hex + ")")
                 .setItems(actions, (d, which) -> {
-                    if (which == 0) {
-                        rename(entry);
-                    } else if (which == 1) {
+                    if (which < 2) {
+                        editText(entry, which == 1);
+                    } else if (which == 2) {
                         new AlertDialog.Builder(activity).setTitle(entry.name)
                                 .setMessage(details(entry)).setPositiveButton("Close", null).show();
-                    } else if (which == 2 || which == 3) {
-                        sendItems(java.util.Collections.singletonList(entry), which == 3);
-                    } else if (which == 4) {
+                    } else if (which == 3 || which == 4) {
+                        sendItems(java.util.Collections.singletonList(entry), which == 4);
+                    } else if (which == 5) {
                         confirmDelete(position, entry.name, hex);
                     }
                 })
@@ -169,7 +169,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
             return;
         }
         new AlertDialog.Builder(activity).setTitle("Export all history (" + history.size() + ")")
-                .setMessage("Export all measurements as Markdown, including available camera and device details.")
+                .setMessage("Export all measurements as Markdown, including notes and available camera and device details.")
                 .setPositiveButton("Copy all", (d, i) -> sendItems(history, false))
                 .setNeutralButton("Share all", (d, i) -> sendItems(history, true))
                 .setNegativeButton("Cancel", null).show();
@@ -213,6 +213,7 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
     static String details(ColorEntry e) {
         String text = ColorUtils.hex(e.color) + "  " + ColorUtils.rgb(e.color)
                 + "\n" + ColorHistory.formatTimestamp(e.timestamp);
+        if (!e.note.isEmpty()) text += "\n\nNote\n" + e.note;
         if (e.wb != null) {
             if (e.original != null) {
                 int index = java.util.Arrays.asList(ColorHistory.REFERENCES)
@@ -232,16 +233,24 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
         return text + "\n\nID " + e.id;
     }
 
-    private void rename(ColorEntry entry) {
+    private void editText(ColorEntry entry, boolean note) {
         EditText input = new EditText(activity);
-        input.setText(entry.name);
-        input.setSelection(entry.name.length());
+        if (note) {
+            input.setSingleLine(false);
+            input.setMinLines(3);
+            input.setMaxLines(6);
+            input.setGravity(Gravity.TOP | Gravity.START);
+            input.setHint("Optional note");
+        }
+        input.setText(note ? entry.note : entry.name);
+        input.setSelection(input.length());
         new AlertDialog.Builder(activity)
-                .setTitle("Rename Color")
+                .setTitle(note ? "Note" : "Rename Color")
                 .setView(input)
                 .setPositiveButton("Save", (d, w) -> {
-                    String name = input.getText().toString().trim();
-                    entry.name = name.isEmpty() ? ColorHistory.formatTimestamp(entry.timestamp) : name;
+                    String value = input.getText().toString().trim();
+                    if (note) entry.note = value;
+                    else entry.name = value.isEmpty() ? ColorHistory.formatTimestamp(entry.timestamp) : value;
                     saveChanges();
                 })
                 .setNegativeButton("Cancel", null)

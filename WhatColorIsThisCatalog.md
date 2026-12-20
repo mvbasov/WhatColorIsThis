@@ -8,7 +8,7 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v5. Keep this section last. -->
+<!-- WCIT renderer v6. Keep this section last. -->
 <style>
 #wcit-add { display:block; margin:0 0 4px auto; color:inherit; background:transparent; border:1px solid #888a; border-radius:8px; width:44px; height:44px; font:24px system-ui; cursor:pointer }
 .wcit-record { margin:0; padding:0; border-bottom:1px solid #8884; overflow-wrap:anywhere; font:inherit }
@@ -21,6 +21,8 @@ Tags: WhatColorIsThis, Colors
 .wcit-record .wcit-dot { flex:none; width:32px; height:22px; border-radius:3px; box-shadow:inset 0 0 0 1px #8887 }
 .wcit-record .wcit-name { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .wcit-record[open] .wcit-name { white-space:normal; font-weight:600; padding:.4em 0 }
+.wcit-record .wcit-note { white-space:pre-wrap; overflow-wrap:anywhere; margin:.65em 0 }
+.wcit-record textarea { box-sizing:border-box; width:100%; font:inherit; color:inherit; background:transparent; padding:.55em; border:1px solid #888a; border-radius:.35em }
 .wcit-body { padding:0 4px 1em }
 .wcit-record time { display:block; opacity:.8; font-size:.85em }
 .wcit-strip { display:flex; gap:.4em; margin:.85em 0 }
@@ -30,6 +32,7 @@ Tags: WhatColorIsThis, Colors
 .wcit-chip { height:5rem; border:1px solid #8888; margin-bottom:.25rem }
 .wcit-record .wcit-data { font: .94em/1.65 monospace; white-space:pre-line }
 .wcit-body .wcit-data + .wcit-data { font-size:.85em; margin-top:.65em; opacity:.85 }
+.wcit-record .wcit-actions[hidden] { display:none }
 .wcit-record .wcit-actions { display:flex; flex-wrap:wrap; gap:.45em; margin-top:.6em }
 .wcit-record button { color:inherit; background:transparent; border:1px solid #888a; border-radius:.35em; min-height:44px; padding:.4em .6em; font:inherit; font-size:.9em; cursor:pointer }
 .wcit-record button:active { background:#8883 }
@@ -49,6 +52,7 @@ Tags: WhatColorIsThis, Colors
   function valid(m) {
     if (!m || m.version !== 1 || !hex(m.hex) || typeof m.name !== 'string' || !m.name.trim()
         || !Number.isSafeInteger(m.timestamp) || m.timestamp < 0 || m.timestamp > 8640000000000000) return false;
+    if ('note' in m && typeof m.note !== 'string') return false;
     if ('id' in m && (typeof m.id !== 'string' ||
         !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(m.id) || !/[1-9a-f]/i.test(m.id))) return false;
     if ('device' in m) {
@@ -98,6 +102,10 @@ Tags: WhatColorIsThis, Colors
       field.select();
       if (!document.execCommand('copy')) throw Error();
     } finally { field.remove(); }
+  }
+  function serialize(entry) {
+    return JSON.stringify(entry, null, 2).replace(/[\x60\x27<>&/]/g,
+      ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4,'0'));
   }
   const fence = json => '\x60\x60\x60whatcoloristhis\n' + json + '\n\x60\x60\x60';
   function uuid() {
@@ -193,7 +201,7 @@ Tags: WhatColorIsThis, Colors
       return (await response.text()).replace(/\r\n/g, '\n');
     }
     const note = await readNote();
-    const marker = note.indexOf('\n<!-- WCIT renderer v5.');
+    const marker = note.indexOf('\n<!-- WCIT renderer v6.');
     if (marker < 0) return 'Renderer changed. Reload the note.';
     let start = marker, end = marker;
     if (source !== null) {
@@ -205,7 +213,9 @@ Tags: WhatColorIsThis, Colors
       }
     } else if (change.remove) throw Error();
     let content;
-    if (change.remove) {
+    if (change.replace) {
+      content = note.slice(0,start) + '\n' + change.replace + note.slice(end);
+    } else if (change.remove) {
       // Remove only the selected fence and one adjacent line break.
       content = note.slice(0,start) + note.slice(end);
     } else {
@@ -288,7 +298,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;background:white;bord
 .opts{gap:6px}.opts button{min-height:40px;padding:0 3px;flex:1;font-size:13px;background:var(--pale);border:0;color:var(--accent)}
 footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-top:13px;gap:6px}
 .primary{margin-left:auto;background:var(--accent);color:white;border:0;padding:0 18px;min-height:44px}
-#form input,#paste{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;margin:6px 0;font-size:16px}
+#form input,#form #note,#paste{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;margin:6px 0;font-size:16px}
 #form{padding:12px 0 5px}
 #notice{font-size:13px;color:var(--accent);margin:8px 0}
 @media(max-height:740px){.track{height:44px}.paint{height:65px}#sheet{padding-top:5px}.wb{margin:5px 0 8px}.title{margin-bottom:2px}.numbers{margin:3px 0 8px}footer{margin-top:10px;padding-top:10px}}
@@ -309,6 +319,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
 <footer><button id="undo">Undo</button><button id="reset">Reset</button><button class="primary" id="save">Save copy</button></footer>
 </div>
 <form id="form" hidden><label for="name">Name the new variation</label><input id="name" required maxlength="100" autocomplete="off">
+<label for="note">Note (optional)</label><textarea id="note" rows="3"></textarea>
 <p id="notice" role="status"></p>
 <textarea id="manual" aria-label="Variation block" readonly hidden></textarea><footer><button type="button" id="back">Back</button><button type="button" id="copy">Copy item</button><button class="primary">Save copy</button></footer></form>
 </section></div>`;
@@ -465,13 +476,16 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       input.focus();
       input.select();
     };
-    input.oninput = () => { $('#manual').hidden = true; notice.textContent = ''; };
+    $('#note').value = m.note || '';
+    input.oninput = $('#note').oninput = () => { $('#manual').hidden = true; notice.textContent = ''; };
     async function submit(save) {
       if (busy) return;
       const name = input.value.trim(), hex = hexOf(values.slice(3));
       if (!name) { notice.textContent = 'Enter a name.'; input.focus(); return; }
-      if (pending?.name !== name || pending.hex !== hex) {
+      const note = $('#note').value.trim();
+      if (pending?.name !== name || pending.hex !== hex || (pending.note || '') !== note) {
         pending = {version:1, id:uuid(), name, timestamp:Date.now(), hex};
+        if (note) pending.note = note;
         if (!creating || record) pending.type = 'variation';
         if (typeof m.id === 'string' && m.id) pending.parentId = m.id;
       }
@@ -479,8 +493,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
     }
     async function storeItem(entry, save, notice) {
       if (busy) return;
-      const json = JSON.stringify(entry, null, 2).replace(/[\x60\x27<>&/]/g,
-        ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4,'0'));
+      const json = serialize(entry);
       const item = fence(json);
       busy = true;
       form.inert = true;
@@ -599,10 +612,55 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
     if (typeof m.parentId === 'string') lines.push('Parent ' + m.parentId);
     if (typeof m.id === 'string') lines.push('ID ' + m.id);
     if (lines.length) add(card, 'div', lines.join('\n'), 'wcit-data');
+    if (m.note) add(card, 'div', m.note, 'wcit-note');
     const bar = add(card, 'div', '', 'wcit-actions');
     const edit = add(bar, 'button', 'Edit copy');
     edit.type = 'button';
     edit.onclick = () => editor(card.parentElement, m, source);
+    const noteButton = add(bar, 'button', m.note ? 'Edit note' : 'Add note');
+    noteButton.type = 'button';
+    noteButton.onclick = () => {
+      const row = card.parentElement;
+      const panel = add(card, 'div', '');
+      bar.hidden = true;
+      const field = add(panel, 'textarea', '');
+      field.setAttribute('aria-label', 'Color note');
+      field.rows = 4;
+      field.value = m.note || '';
+      const actions = add(panel, 'div', '', 'wcit-actions');
+      const save = add(actions, 'button', 'Save note');
+      const cancel = add(actions, 'button', 'Cancel');
+      save.type = cancel.type = 'button';
+      const feedback = add(actions, 'span', '');
+      feedback.setAttribute('role', 'status');
+      cancel.onclick = () => {
+        panel.remove();
+        bar.hidden = false;
+        noteButton.focus();
+      };
+      save.onclick = async () => {
+        const note = field.value.trim();
+        if (note === (m.note || '')) { cancel.click(); return; }
+        const updated = {...m};
+        if (note) updated.note = note;
+        else delete updated.note;
+        const json = serialize(updated);
+        save.disabled = cancel.disabled = field.disabled = true;
+        feedback.textContent = 'Saving…';
+        try {
+          const problem = await updateNote(source, {replace:fence(json)});
+          if (problem) { feedback.textContent = problem; return; }
+          sources.set(row, json);
+          card.replaceChildren();
+          fillDetails(card, updated, json);
+        } catch (_) {
+          feedback.textContent = 'Save unconfirmed. Check the catalogue before retrying.';
+        } finally {
+          save.disabled = cancel.disabled = field.disabled = false;
+        }
+      };
+      field.focus();
+    };
     const status = document.createElement('span');
     status.setAttribute('role', 'status');
     for (const [label, value] of [['Copy HEX',m.hex],['Copy RGB',rgbText],
