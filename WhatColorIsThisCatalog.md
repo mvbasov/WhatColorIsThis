@@ -8,7 +8,7 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v9. Keep this section last. -->
+<!-- WCIT renderer v10. Keep this section last. -->
 <style>
 #wcit-tools { flex:none; margin:0; padding:3px 0; font:inherit; overflow-wrap:anywhere; border-bottom:1px solid #8885 }
 #wcit-tools.wcit-sticky { position:sticky; top:0; z-index:2; background:var(--omn-bg-surface, Canvas) }
@@ -81,6 +81,12 @@ Tags: WhatColorIsThis, Colors
           || typeof m.flash !== 'boolean' || !Number.isInteger(m.sampleSize)
           || m.sampleSize < 1 || m.sampleSize > 41 || m.sampleSize % 2 === 0) return false;
     } else if ('flash' in m || 'appVersion' in m || 'sampleSize' in m) return false;
+    if ('cct' in m) {
+      const t = m.cct;
+      const kelvin = k => Number.isInteger(k) && k >= 1500 && k <= 25000;
+      if (!t || !kelvin(t.estimated) || !Number.isFinite(t.duv) || Math.abs(t.duv) > 0.05
+          || ('calibrated' in t && !kelvin(t.calibrated))) return false;
+    }
     if (!('wb' in m)) return !('original' in m);
     const w = m.wb;
     if (!w || ![w.r,w.g,w.b].every(n => Number.isFinite(n) && n > 0 && n <= 2)) return false;
@@ -456,7 +462,7 @@ Tags: WhatColorIsThis, Colors
       return (await response.text()).replace(/\r\n/g, '\n');
     }
     const note = await readNote();
-    const marker = note.indexOf('\n<!-- WCIT renderer v9.');
+    const marker = note.indexOf('\n<!-- WCIT renderer v10.');
     if (marker < 0) return 'Renderer changed. Reload the note.';
     let start = marker, end = marker;
     if (source !== null) {
@@ -885,6 +891,12 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       const w = m.wb;
       if (w.measured) lines.push(refs.get(w.reference) + ' · RGB(' + w.measured.join(', ') + ')');
       lines.push('WB  ' + ['r','g','b'].map(k => k.toUpperCase() + ' × ' + w[k].toFixed(6)).join('  '));
+    }
+    if (m.cct) {
+      const t = m.cct;
+      lines.push('Estimated CCT ' + t.estimated + ' K');
+      if ('calibrated' in t) lines.push('Calibrated CCT ' + t.calibrated + ' K');
+      lines.push('Duv ' + (t.duv >= 0 ? '+' : '') + t.duv.toFixed(6));
     }
     if (m.device) {
       const d = m.device;

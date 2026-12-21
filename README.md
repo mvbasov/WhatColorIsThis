@@ -53,6 +53,45 @@ Tap **WB** to cancel or reset and release the locks. Changing the torch or closi
 also resets calibration. Calibrate again when the lighting changes.
 If calibration times out, try more even light and avoid bright reflections.
 
+## Light temperature
+
+After WB calibration the app shows an approximate correlated color
+temperature (CCT) if the camera supplies a usable sensor neutral and
+color matrices. The readout rounds to 100 K. An asterisk means the
+active profile adjusted the estimate. The temperature is for the light
+at calibration time. Reset WB if the light changes.
+
+### Use a profile in either app
+
+1. Copy the profile JSON to the clipboard. Open **Settings → Color
+   temperature calibration → Import from clipboard** with the camera open.
+2. Check the camera and range, then tap **Import**. This enables the
+   profile and replaces any previously saved profile in this app.
+3. Calibrate WB as usual. Use **Use calibration profile** to turn the
+   adjustment off or on. **Remove profile** asks before deleting it.
+
+The two apps keep separate settings. Each accepts one profile for a
+matching manufacturer, model, camera and lens. The app checks the active
+lens before applying the profile. It linearly interpolates between
+adjacent measured temperatures. Outside the measured interval it shows
+the unadjusted estimate. No profile changes RGB, WB gains or saved records.
+
+### Create a profile in WCIT Diagnostic
+
+1. Open **Settings → Color temperature calibration → Create from history**.
+2. Select a previous diagnostic capture with a CCT estimate, enter the
+   reference light setting in kelvin, then tap **OK**. Use **Add** for
+   additional readings from the same camera and lens. Use each estimate once.
+3. Tap a pair to edit its reference or remove it. **Save** stores and enables
+   the profile. **Edit points** reopens the saved pairs. **Copy profile**
+   puts the profile JSON on the clipboard for the regular app.
+
+The JSON type is `wcit-cct-profile`, version 1. It includes `manufacturer`,
+`model`, `camera`, `physicalCamera` (empty when unreported), and `points`,
+an array of 2–50 [estimated K, reference K] integer pairs. Both columns
+must increase strictly within 1500–25000 K. A lamp setting is a nominal
+reference. Results with other light sources can differ.
+
 ## Color history
 
 History holds up to 50 colors. Saving a new color when history is full
@@ -107,6 +146,12 @@ Press and hold an entry and choose **Details**. The app shows gains to six
 decimal places. Export keeps the underlying values. The original sample
 comes from the camera preview before the app applies its correction.
 It is not sensor RAW data. Renaming keeps the capture time and details.
+
+If available, the optional `cct` object stores `estimated`, the original
+`duv`, and `calibrated` only when the profile applied. History details
+and catalogue v10 show the saved values. Duv is the signed distance
+from the blackbody locus before profile adjustment. JSON and Markdown
+exports preserve the values. Older records remain valid.
 
 ### Transfer measurements
 
