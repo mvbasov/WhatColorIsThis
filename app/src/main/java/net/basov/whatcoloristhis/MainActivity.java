@@ -16,6 +16,7 @@ import android.view.Gravity;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.ImageButton;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -256,7 +257,7 @@ public class MainActivity extends Activity {
         showFlashState(false);
     }
 
-    void offerWhiteBalance(Runnable prepare) {
+    void offerWhiteBalance(boolean canLockExposure, Runnable prepare) {
         ScrollView scroll = new ScrollView(this);
         RadioGroup choices = new RadioGroup(this);
         choices.setPadding(dp(24), dp(16), dp(24), dp(8));
@@ -265,7 +266,7 @@ public class MainActivity extends Activity {
         TextView instructions = new TextView(this);
         instructions.setText("Select a reference and tap Next. Place it beside the object in the same light. "
                 + "Aim at a clean area without glare or shadows.\n\n"
-                + "Press Capture to start calibration. Hold still until WB turns green. "
+                + "Let the preview settle. Press Capture to start calibration. Hold still until WB turns green. "
                 + "Tap WB to cancel or reset.");
         instructions.setPadding(0, 0, 0, dp(8));
         choices.addView(instructions);
@@ -279,11 +280,20 @@ public class MainActivity extends Activity {
         }
         choices.check(settings.wbReference() + 1);
 
+        CheckBox exposure = new CheckBox(this);
+        if (canLockExposure) {
+            exposure.setText("Lock exposure until WB resets");
+            exposure.setMinHeight(dp(48));
+            exposure.setChecked(settings.lockExposure());
+            choices.addView(exposure);
+        }
+
         new AlertDialog.Builder(this)
                 .setTitle("White balance reference")
                 .setView(scroll)
                 .setPositiveButton("Next", (d, i) -> {
                     settings.setWbReference(choices.getCheckedRadioButtonId() - 1);
+                    if (canLockExposure) settings.setLockExposure(exposure.isChecked());
                     prepare.run();
                 })
                 .setNegativeButton("Cancel", null).show();

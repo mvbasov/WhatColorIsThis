@@ -8,6 +8,7 @@ final class AppSettings {
     private static final String KEY_RECT_SAMPLE = "cfg_rect_sample";
     private static final String KEY_RECT_SIZE = "cfg_rect_size";
 
+    private static final String KEY_LOCK_EXPOSURE = "cfg_lock_exposure";
     private static final String KEY_WB_REFERENCE = "cfg_wb_reference";
     static final String[] WB_REFERENCES = {"Printer paper", "Photo white", "Photo grey (18%)"};
     static final int PHOTO_GREY = 2;
@@ -17,7 +18,7 @@ final class AppSettings {
     private static final int DEFAULT_ARC_RADIUS_DP = 148;
     static final int MIN_RECT_HALF_SIZE_PX = 2;
     static final int MAX_RECT_HALF_SIZE_PX = 20;
-    private static final int DEFAULT_RECT_HALF_SIZE_PX = 5;
+    private static final int DEFAULT_RECT_HALF_SIZE_PX = 10;
 
     private final SharedPreferences prefs;
     private boolean leftHanded;
@@ -31,8 +32,9 @@ final class AppSettings {
         this.prefs = prefs;
         leftHanded = prefs.getBoolean(KEY_LEFT_HAND, false);
         arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, DEFAULT_ARC_RADIUS_DP);
-        rectSampling = prefs.getBoolean(KEY_RECT_SAMPLE, false);
-        int half = prefs.getInt(KEY_RECT_SIZE, DEFAULT_RECT_HALF_SIZE_PX);
+        rectSampling = prefs.getBoolean(KEY_RECT_SAMPLE, true);
+        // Older versions saved the mode without a size when the slider stayed at 11 × 11.
+        int half = prefs.getInt(KEY_RECT_SIZE, prefs.contains(KEY_RECT_SAMPLE) ? 5 : DEFAULT_RECT_HALF_SIZE_PX);
         rectHalfSize = Math.max(MIN_RECT_HALF_SIZE_PX, Math.min(MAX_RECT_HALF_SIZE_PX, half));
     }
 
@@ -42,6 +44,14 @@ final class AppSettings {
     int rectHalfSize() { return rectHalfSize; }
     int rectSize() { return rectHalfSize * 2 + 1; }
     int sampleHalfSize() { return rectSampling ? rectHalfSize : 0; }
+
+    boolean lockExposure() {
+        return prefs.getBoolean(KEY_LOCK_EXPOSURE, false);
+    }
+
+    void setLockExposure(boolean enabled) {
+        prefs.edit().putBoolean(KEY_LOCK_EXPOSURE, enabled).apply();
+    }
 
     int wbReference() {
         int index = prefs.getInt(KEY_WB_REFERENCE, 0);
@@ -64,7 +74,7 @@ final class AppSettings {
 
     void setRectSampling(boolean enabled) {
         rectSampling = enabled;
-        prefs.edit().putBoolean(KEY_RECT_SAMPLE, enabled).apply();
+        prefs.edit().putBoolean(KEY_RECT_SAMPLE, enabled).putInt(KEY_RECT_SIZE, rectHalfSize).apply();
     }
 
     void setRectHalfSize(int size) {

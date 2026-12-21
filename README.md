@@ -13,7 +13,8 @@ The project was inspired by [CameraColorPicker](https://github.com/tvbarthel/Cam
 
 - Center the crosshair on the color you want to sample.
 - In settings, choose a single pixel or average a square from 5 × 5 to
-  41 × 41 pixels in the camera image.
+  41 × 41 pixels in the camera image. The default is 21 × 21 pixels.
+  Saved sampling preferences take precedence.
 - Switch to left-handed mode to mirror the controls. Adjust the radius
   of the button arc from 100 to 220 dp.
 
@@ -36,11 +37,18 @@ The grey option accepts darker samples. The 18% rating describes reflectance.
 All three options preserve the measured average brightness of the reference.
 
 The app locks white balance and uses five stable 21 × 21 pixel samples
-to neutralize the reference. Exposure stays automatic. The correction
+to neutralize the reference. The correction
 applies to the preview, readout, copied values and new captures.
 Tinted paper or optical brighteners can introduce a color cast.
 
-Tap **WB** to cancel or reset. Changing the torch or closing the camera
+Exposure stays automatic by default. On supported cameras, select
+**Lock exposure until WB resets** before **Next** to keep the same
+exposure for the reference and subsequent colors. The app remembers this
+choice. Use an 18% grey card in steady light and let exposure settle before
+pressing **Capture**. If the camera cannot confirm both locks, retry with
+the option off.
+
+Tap **WB** to cancel or reset and release the locks. Changing the torch or closing the camera
 also resets calibration. Calibrate again when the lighting changes.
 If calibration times out, try more even light and avoid bright reflections.
 

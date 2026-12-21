@@ -11,6 +11,10 @@ public final class SharedPreferences {
         return new HashMap<>(values);
     }
 
+    public boolean contains(String key) {
+        return values.containsKey(key);
+    }
+
     public boolean getBoolean(String key, boolean fallback) {
         return (Boolean) values.getOrDefault(key, fallback);
     }

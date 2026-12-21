@@ -61,7 +61,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private Surface previewSurface;
     private Handler bgHandler;
 
-    private boolean canLock;
+    private boolean canLock, canLockExposure;
     private boolean awaitingCapture;
     private WhiteBalance balance;
     private volatile WhiteBalance pending;
@@ -171,6 +171,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 Integer orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 sensorOrientation = orientation == null ? 0 : orientation;
                 canLock = Boolean.TRUE.equals(chars.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE));
+                canLockExposure = Boolean.TRUE.equals(chars.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE));
                 hasFlash = Boolean.TRUE.equals(chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
                 break;
             }
@@ -320,7 +321,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
             return;
         }
         CameraCaptureSession session = captureSession;
-        activity.offerWhiteBalance(() -> {
+        activity.offerWhiteBalance(canLockExposure, () -> {
             if (session == null || session != captureSession || !canLock) return;
             awaitingCapture = true;
             activity.showCalibrationReady();
@@ -334,11 +335,13 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         }
         awaitingCapture = false;
         WhiteBalance reference = new WhiteBalance(settings.wbReference() == AppSettings.PHOTO_GREY);
+        boolean lockExposure = canLockExposure && settings.lockExposure();
         lockedAt = Long.MAX_VALUE;
         pending = reference;
         activity.showWhiteBalance(true, false);
         try {
             previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, true);
+            if (lockExposure) previewBuilder.set(CaptureRequest.CONTROL_AE_LOCK, true);
             captureSession.setRepeatingRequest(previewBuilder.build(), new CameraCaptureSession.CaptureCallback() {
                 @Override
                 public void onCaptureCompleted(CameraCaptureSession source, CaptureRequest request,
@@ -349,6 +352,9 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                     Integer state = result.get(CaptureResult.CONTROL_AWB_STATE);
                     boolean locked = Boolean.TRUE.equals(result.get(CaptureResult.CONTROL_AWB_LOCK))
                             || (state != null && state == CaptureResult.CONTROL_AWB_STATE_LOCKED);
+                    if (lockExposure && !Boolean.TRUE.equals(result.get(CaptureResult.CONTROL_AE_LOCK))
+                            && !Integer.valueOf(CaptureResult.CONTROL_AE_STATE_LOCKED)
+                                    .equals(result.get(CaptureResult.CONTROL_AE_STATE))) return;
                     if (locked && time != null) {
                         lockedAt = time;
                     }
@@ -356,11 +362,13 @@ final class CameraController implements TextureView.SurfaceTextureListener,
             }, null);
             textureView.postDelayed(() -> {
                 if (pending != reference) return;
-                balanceFailed(lockedAt == Long.MAX_VALUE
-                        ? "Camera did not confirm a timestamped WB lock." : reference.failure());
+                if (lockedAt != Long.MAX_VALUE) balanceFailed(reference.failure());
+                else balanceFailed(lockExposure ? "Locks unconfirmed. Retry without Lock exposure."
+                        : "Camera did not confirm a timestamped WB lock.");
             }, 4000);
         } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-            balanceFailed("Camera rejected the WB lock request.");
+            balanceFailed(lockExposure ? "Camera rejected locks. Retry without Lock exposure."
+                    : "Camera rejected the WB lock request.");
         }
     }
 
@@ -396,6 +404,8 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         if (pending == null && balance == null) return;
         try {
             previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, false);
+            if (canLockExposure && settings.lockExposure())
+                previewBuilder.set(CaptureRequest.CONTROL_AE_LOCK, false);
             repeatPreview(captureSession);
             clearBalance();
             activity.showWhiteBalance(false, false);

@@ -7,10 +7,22 @@ public final class AppSettingsTest {
         SharedPreferences prefs = new SharedPreferences();
         AppSettings settings = new AppSettings(prefs);
         check(!settings.isLeftHanded() && settings.arcRadiusDp() == 148, "Layout defaults");
-        check(!settings.isRectSampling() && settings.sampleHalfSize() == 0
-                && settings.rectSize() == 11, "Sampling defaults");
+        check(settings.isRectSampling() && settings.sampleHalfSize() == 10
+                && settings.rectSize() == 21, "Sampling defaults");
         check(settings.wbReference() == 0, "Default to printer paper");
+        check(!settings.lockExposure(), "Automatic exposure by default");
         check(prefs.getAll().isEmpty(), "Reading defaults must not write preferences");
+
+        settings.setLockExposure(true);
+        check(new AppSettings(prefs).lockExposure(), "Remember exposure lock");
+        settings.setLockExposure(false);
+        check(!new AppSettings(prefs).lockExposure(), "Restore automatic exposure");
+        settings.setRectSampling(false);
+        check(new AppSettings(prefs).sampleHalfSize() == 0, "Remember single pixel");
+        settings.setRectSampling(true);
+        check(new AppSettings(prefs).rectSize() == 21, "Keep new size across mode changes");
+        prefs.edit().remove("cfg_rect_size").apply();
+        check(new AppSettings(prefs).rectSize() == 11, "Keep legacy averaging default");
 
         prefs.edit().putBoolean("cfg_left_hand", true).putInt("cfg_arc_radius", 220)
                 .putBoolean("cfg_rect_sample", true).putInt("cfg_rect_size", 20)
