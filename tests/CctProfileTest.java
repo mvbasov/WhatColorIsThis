@@ -11,6 +11,15 @@ public final class CctProfileTest {
         String json = "{\"type\":\"wcit-cct-profile\",\"version\":1,\"manufacturer\":\"OnePlus\","
                 + "\"model\":\"CPH2447\",\"camera\":\"0\",\"physicalCamera\":\"2\",\"points\":" + points + "}";
         CctProfile p = CctProfile.parse(CctProfile.parse(json).encode());
+        android.content.SharedPreferences prefs = new android.content.SharedPreferences();
+        AppSettings settings = new AppSettings(prefs);
+        check(!settings.useProfile());
+        settings.saveProfile(p);
+        check(new AppSettings(prefs).useProfile());
+        settings.enableProfile(false);
+        check(!new AppSettings(prefs).useProfile() && new AppSettings(prefs).profile() != null);
+        settings.saveProfile(null);
+        check(new AppSettings(prefs).profile() == null);
         check(p.matches("OnePlus", "CPH2447", "0", "2"));
         check(!p.matches("OnePlus", "CPH2447", "0", ""));
         check(!p.matches("OnePlus", "CPH2447", "1", "2"));

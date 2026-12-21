@@ -19,6 +19,10 @@ public final class SharedPreferences {
         return (Boolean) values.getOrDefault(key, fallback);
     }
 
+    public String getString(String key, String fallback) {
+        return (String) values.getOrDefault(key, fallback);
+    }
+
     public int getInt(String key, int fallback) {
         return (Integer) values.getOrDefault(key, fallback);
     }

@@ -387,7 +387,7 @@ public class MainActivity extends Activity {
     }
 
     // An empty list is writable. A failed read must stop the caller before any save.
-    private List<ColorEntry> loadHistory() {
+    List<ColorEntry> loadHistory() {
         Object stored = historyStore.storedValue();
         try {
             return ColorHistory.parseStored(stored);

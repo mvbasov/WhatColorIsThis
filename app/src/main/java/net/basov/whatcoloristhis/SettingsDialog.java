@@ -78,6 +78,13 @@ final class SettingsDialog implements SeekBar.OnSeekBarChangeListener {
             reticle.invalidate();
         });
 
+        if (BuildConfig.DIAGNOSTIC) {
+            Button temperature = new Button(activity);
+            temperature.setText("Color temperature calibration");
+            temperature.setOnClickListener(v -> new ProfileDialog(activity, settings).show());
+            container.addView(temperature);
+        }
+
         Button export = new Button(activity);
         export.setText("Export all history");
         export.setOnClickListener(v -> activity.showHistoryExport());

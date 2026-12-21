@@ -30,6 +30,15 @@ final class AppSettings {
 
     AppSettings(SharedPreferences prefs) {
         this.prefs = prefs;
+        String json = prefs.getString("cfg_cct", null);
+        if (json != null) {
+            try {
+                profile = CctProfile.parse(json);
+                enabled = prefs.getBoolean("cfg_use_cct", false);
+            } catch (org.json.JSONException ignored) {
+                // An unreadable profile must not prevent normal capture.
+            }
+        }
         leftHanded = prefs.getBoolean(KEY_LEFT_HAND, false);
         arcRadiusDp = prefs.getInt(KEY_ARC_RADIUS, DEFAULT_ARC_RADIUS_DP);
         rectSampling = prefs.getBoolean(KEY_RECT_SAMPLE, true);
@@ -44,6 +53,24 @@ final class AppSettings {
     int rectHalfSize() { return rectHalfSize; }
     int rectSize() { return rectHalfSize * 2 + 1; }
     int sampleHalfSize() { return rectSampling ? rectHalfSize : 0; }
+
+    private CctProfile profile;
+    private boolean enabled;
+
+    CctProfile profile() { return profile; }
+    boolean useProfile() { return enabled && profile != null; }
+
+    void enableProfile(boolean use) {
+        enabled = use;
+        prefs.edit().putBoolean("cfg_use_cct", use).apply();
+    }
+
+    void saveProfile(CctProfile value) throws org.json.JSONException {
+        String json = value == null ? null : value.encode();
+        profile = value;
+        enabled = value != null;
+        prefs.edit().putString("cfg_cct", json).putBoolean("cfg_use_cct", enabled).apply();
+    }
 
     boolean lockExposure() {
         return prefs.getBoolean(KEY_LOCK_EXPOSURE, false);
