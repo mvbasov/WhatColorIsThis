@@ -58,7 +58,11 @@ public final class MeasurementTest {
         check(copy.note.equals(sample.note));
         JSONObject frame = new JSONObject().put("timestampNs", 12345678901234L)
                 .put("matched", true).put("iso", 160).put("awbLock", true)
-                .put("lastCalibrationFrame", new JSONObject().put("exposureNs", 8000000));
+                .put("sensor", new JSONObject().put("referenceIlluminant1", 21)
+                        .put("colorTransform1", new JSONArray("[1,-0.25,0,0,1,0,0,0,1]")))
+                .put("neutralColorPoint", new JSONArray("[0.62,1,0.72]"))
+                .put("lastCalibrationFrame", new JSONObject().put("exposureNs", 8000000)
+                        .put("neutralColorPoint", new JSONArray("[0.6,1,0.7]")));
         copy.device.put("diagnostics", frame);
         store.save(List.of(copy));
         ColorEntry restoredFrame = ColorHistory.fromJson(ColorHistory.toJson(

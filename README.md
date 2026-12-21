@@ -373,6 +373,19 @@ The existing `wb.measured` remains the five-sample average.
   lens calibration units. Unsupported fields are omitted.
 - `gainsRggb` contains camera gains in red, green-even, green-odd and blue
   order. The app's separate WB coefficients remain in `wb`.
+- `neutralColorPoint` is the estimated scene white in native sensor RGB.
+  Check it on the saved sample and in `lastCalibrationFrame`. A logical
+  camera may also report `physicalCameraId` for each frame.
+- `device.diagnostics.sensor` contains the selected camera's available
+  `referenceIlluminant1/2` codes and `colorTransform1/2` and
+  `calibrationTransform1/2` matrices. Each matrix has nine numbers in
+  row-major order. Missing fields indicate unavailable or unusable data.
+
+To check support for color temperature estimation, calibrate once with
+the 18% grey card in steady light. Keep the card in place and press
+**Capture** again to save a measurement. Export that item with the
+light source setting in its note. This build collects the inputs only.
+It does not calculate Kelvin or change the measured color.
 
 The diagnostic build uses the same exposure and white balance requests as
 the regular app. Export directly before uninstalling. The regular app

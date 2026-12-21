@@ -1,11 +1,15 @@
 package net.basov.whatcoloristhis;
 
 import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
+import android.hardware.camera2.params.ColorSpaceTransform;
 import android.hardware.camera2.params.RggbChannelVector;
+import android.os.Build;
 import android.util.LongSparseArray;
+import android.util.Rational;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -17,6 +21,44 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
     private CameraCaptureSession session;
     private long sampleTime, referenceTime;
     private TotalCaptureResult sample, reference;
+
+    private JSONObject sensor;
+
+    // Read static metadata once for the selected rear camera, outside the frame loop.
+    void setSensor(CameraCharacteristics camera) {
+        sensor = new JSONObject();
+        characteristic(camera, "referenceIlluminant1", CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1);
+        characteristic(camera, "referenceIlluminant2", CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2);
+        characteristic(camera, "colorTransform1", CameraCharacteristics.SENSOR_COLOR_TRANSFORM1);
+        characteristic(camera, "colorTransform2", CameraCharacteristics.SENSOR_COLOR_TRANSFORM2);
+        characteristic(camera, "calibrationTransform1", CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM1);
+        characteristic(camera, "calibrationTransform2", CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM2);
+    }
+
+    private void characteristic(CameraCharacteristics camera, String name,
+                                CameraCharacteristics.Key<?> key) {
+        try {
+            Object value = camera.get(key);
+            if (value instanceof ColorSpaceTransform) {
+                Rational[] elements = new Rational[9];
+                ((ColorSpaceTransform) value).copyElements(elements, 0);
+                value = numbers(elements, 9);
+            }
+            sensor.put(name, value);
+        } catch (RuntimeException | JSONException ignored) {
+            // One unavailable or malformed vendor field must not prevent capture.
+        }
+    }
+
+    private static JSONArray numbers(Rational[] values, int size) throws JSONException {
+        if (values == null || values.length != size) return null;
+        JSONArray result = new JSONArray();
+        for (Rational value : values) {
+            if (value == null || !value.isFinite()) return null;
+            result.put(value.doubleValue());
+        }
+        return result;
+    }
 
     void start(CameraCaptureSession current) {
         session = current;
@@ -49,6 +91,7 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
 
     JSONObject snapshot(boolean calibrated) throws JSONException {
         JSONObject data = frame(sampleTime, sample);
+        data.put("sensor", sensor);
         if (calibrated) data.put("lastCalibrationFrame", frame(referenceTime, reference));
         return data;
     }
@@ -65,6 +108,13 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
                 .put("awbLock", result.get(CaptureResult.CONTROL_AWB_LOCK))
                 .put("afState", result.get(CaptureResult.CONTROL_AF_STATE))
                 .put("focusDistance", result.get(CaptureResult.LENS_FOCUS_DISTANCE));
+        try {
+            data.put("neutralColorPoint", numbers(result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT), 3));
+        } catch (RuntimeException ignored) {
+            // Optional on cameras without RAW support.
+        }
+        if (Build.VERSION.SDK_INT >= 29)
+            data.put("physicalCameraId", result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID));
         RggbChannelVector gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS);
         if (gains != null) data.put("gainsRggb", new JSONArray().put(gains.getRed())
                 .put(gains.getGreenEven()).put(gains.getGreenOdd()).put(gains.getBlue()));
