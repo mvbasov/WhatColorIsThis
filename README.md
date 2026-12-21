@@ -1,7 +1,8 @@
 # What color is this?
 
-Point the rear camera at a color to see its HEX and RGB values. Tap the
-readout to copy both values, or tap **Capture** to save the color.
+Point the rear camera at a color to see live HEX, RGB and HSL values.
+All three use the same sample and include any active white balance correction.
+Tap the readout to copy HEX and RGB, or tap **Capture** to save the color.
 
 [Download a signed APK](https://github.com/mvbasov/WhatColorIsThis/releases) · [Privacy policy](privacy_policy.txt)
 
@@ -383,7 +384,7 @@ After building the Docker image, run `./test_colors.sh`. The tests use
 the image offline and mount the project read-only. To run directly with
 a local JDK 17 or newer, use `./test_colors.sh --local`.
 
-The tests check channel limits, HEX and RGB formatting, and white balance. Synthetic YUV frames cover point
+The tests check channel limits, HEX, RGB and HSL formatting, and white balance. Synthetic YUV frames cover point
 and rectangle sampling, padded rows, and both planar and interleaved
 chroma. These tests run before release signing outside the app module.
 

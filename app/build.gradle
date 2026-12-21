@@ -13,8 +13,8 @@ android {
         applicationId (diagnostic ? 'net.basov.whatcoloristhis.diagnostic' : 'net.basov.whatcoloristhis')
         minSdk 24
         targetSdk 35
-        versionCode 23
-        versionName ("2.18.0" + (diagnostic ? "-diagnostic" : ""))
+        versionCode 24
+        versionName ("2.19.0" + (diagnostic ? "-diagnostic" : ""))
         buildConfigField 'boolean', 'DIAGNOSTIC', diagnostic.toString()
         manifestPlaceholders = [appLabel: diagnostic ? 'WCIT Diagnostic' : 'What color is this?']
         project.base.archivesName.set("WhatColorIsThis-v${versionName}")

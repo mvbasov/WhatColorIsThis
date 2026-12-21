@@ -339,7 +339,8 @@ public class MainActivity extends Activity {
         }
         displayedColor = color;
         colorSwatch.setBackgroundColor(color);
-        hexLabel.setText(ColorUtils.hex(color) + "\n" + ColorUtils.rgb(color));
+        hexLabel.setText(ColorUtils.hex(color) + "\n" + ColorUtils.rgb(color)
+                + "\n" + ColorUtils.hsl(color));
     }
 
     void showFlashState(boolean enabled) {
