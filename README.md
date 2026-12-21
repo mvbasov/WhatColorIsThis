@@ -164,6 +164,22 @@ wins within a batch. Existing names and notes stay unchanged. Records
 without a valid ID are skipped. Equal colors with different IDs are kept.
 A malformed JSON array causes no changes. Import needs write access.
 
+### Export or delete selected colors
+
+The toolbar stays below the OMN-Go header while the catalogue scrolls.
+Tap **Select**, then tap color rows to check or uncheck them. **All** checks
+every row and changes to **None**. The counter shows the selected and total
+counts. **Done** clears the selection and restores the expanded rows.
+
+- **Export JSON** copies the selected records in catalogue order. In
+  WhatColorIsThis, use **History → Import**. The app holds 50 records.
+  Merge keeps existing IDs. Replace discards the old Android history.
+  The Android format keeps notes, IDs and capture data, and omits the
+  catalogue-only variation type and parent link.
+- **Delete** asks for confirmation. Only the selected catalogue records
+  are removed. Deletion has no undo. If any selected block changed or
+  appears more than once, the entire deletion stops.
+
 ### Rename a color in OMN-Go
 
 Expand a measurement or variation, select **Rename**, enter a nonempty

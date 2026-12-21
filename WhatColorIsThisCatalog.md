@@ -8,11 +8,23 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v8. Keep this section last. -->
+<!-- WCIT renderer v9. Keep this section last. -->
 <style>
-#wcit-tools { margin:0 0 .6em; font:inherit; overflow-wrap:anywhere }
-#wcit-tools .wcit-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
-#wcit-tools button { font:inherit; font-size:14px; min-height:44px; border:1px solid #888a; color:inherit; background:transparent; border-radius:8px; padding:0 .65em; cursor:pointer }
+#wcit-tools { flex:none; margin:0; padding:3px 0; font:inherit; overflow-wrap:anywhere; border-bottom:1px solid #8885 }
+#wcit-tools.wcit-sticky { position:sticky; top:0; z-index:2; background:var(--omn-bg-surface, Canvas) }
+#wcit-tools [hidden] { display:none!important }
+#wcit-tools > textarea { width:100%; box-sizing:border-box; height:4em }
+#wcit-tools #wcit-import { max-height:38vh; overflow:auto; overscroll-behavior:contain }
+#wcit-tools .wcit-buttons > span { font:14px system-ui; font-variant-numeric:tabular-nums }
+#wcit-tools button { box-sizing:border-box }
+#wcit-tools button:active { background:#8883 }
+.wcit-record.wcit-selecting .wcit-body,.wcit-record.wcit-selecting > summary::after { display:none }
+.wcit-record.wcit-selecting > summary { min-height:44px }
+.wcit-record.wcit-selecting > summary::before { content:""; width:19px; height:19px; border:1px solid currentColor; border-radius:4px; flex:none; text-align:center; font: bold 16px/19px system-ui }
+.wcit-record.wcit-checked > summary { background:#8883 }
+.wcit-record.wcit-checked > summary::before { content:"✓"; color:white; background:#116653; border-color:#116653 }
+#wcit-tools .wcit-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:4px }
+#wcit-tools button { font:inherit; font-size:14px; min-height:44px; border:1px solid #888a; color:inherit; background:transparent; border-radius:8px; padding:0 .48em; cursor:pointer }
 #wcit-tools button:disabled { opacity:.55 }
 #wcit-tools #wcit-add { width:44px; padding:0; font:24px system-ui }
 #wcit-import { margin:.7em 0; font-size:.9em }
@@ -175,8 +187,13 @@ Tags: WhatColorIsThis, Colors
   const tools = document.createElement('div');
   tools.id = 'wcit-tools';
   const preview = anchor.closest('#omn-preview');
-  if (preview) preview.prepend(tools);
-  else (blocks[0]?.parentElement || empty || anchor).before(tools);
+  // OMN-Go scrolls only the preview. Keep the toolbar in its parent's flex flow.
+  if (preview?.parentElement.classList.contains('omn-page-content')) preview.before(tools);
+  else {
+    tools.classList.add('wcit-sticky');
+    if (preview) preview.prepend(tools);
+    else (blocks[0]?.parentElement || empty || anchor).before(tools);
+  }
   const toolbar = add(tools, 'div', '', 'wcit-buttons');
   function button(parent, title) {
     const b = add(parent, 'button', title);
@@ -189,9 +206,122 @@ Tags: WhatColorIsThis, Colors
   const toggle = button(toolbar, 'Expand all');
   const bulk = button(toolbar, 'Import JSON');
   const rows = () => Array.from(document.querySelectorAll('details.wcit-record'));
+  const select = button(toolbar, 'Select');
+  const selection = add(tools, 'div', '', 'wcit-buttons');
+  selection.hidden = true;
+  const count = add(selection, 'span', '');
+  count.setAttribute('aria-live', 'polite');
+  const all = button(selection, 'All');
+  const exportJSON = button(selection, 'Export JSON');
+  const erase = button(selection, 'Delete');
+  const done = button(selection, 'Done');
+  const manual = add(tools, 'textarea', '');
+  manual.readOnly = manual.hidden = true;
+  manual.setAttribute('aria-label', 'Selected history JSON');
+  const chosen = () => rows().filter(row => row.classList.contains('wcit-checked'));
+  let locked = false;
+  function mark(row, checked) {
+    row.classList.toggle('wcit-checked', checked);
+    row.firstElementChild.setAttribute('aria-checked', String(checked));
+  }
+  function refreshSelection() {
+    const n = chosen().length, total = rows().length;
+    count.textContent = n + '/' + total;
+    all.textContent = n === total ? 'None' : 'All';
+    all.disabled = done.disabled = locked;
+    erase.disabled = exportJSON.disabled = locked || !n;
+    manual.hidden = true;
+    manual.value = report.textContent = '';
+  }
+  function selectMode(on) {
+    toolbar.hidden = on;
+    selection.hidden = !on;
+    for (const row of rows()) {
+      row.classList.toggle('wcit-selecting', on);
+      const summary = row.firstElementChild;
+      mark(row, false);
+      if (on) summary.setAttribute('role','checkbox');
+      else {
+        summary.removeAttribute('role');
+        summary.removeAttribute('aria-checked');
+      }
+    }
+    refreshSelection();
+    (on ? all : select).focus({preventScroll:true});
+  }
+  select.onclick = () => {
+    if (writing || plus.disabled) return;
+    if (document.querySelector('.wcit-record .wcit-actions[hidden]')) {
+      report.textContent = 'Save or cancel the name or note edit before selecting.';
+      return;
+    }
+    selectMode(true);
+  };
+  done.onclick = () => selectMode(false);
+  all.onclick = () => {
+    const list = rows();
+    const check = chosen().length !== list.length;
+    for (const row of list) mark(row, check);
+    refreshSelection();
+  };
+  function appRecord(row) {
+    const item = JSON.parse(sources.get(row));
+    // Android history uses an array with RGB channels and no Markdown version.
+    delete item.version;
+    delete item.parentId;
+    delete item.type;
+    item.rgb = rgbOf(item.hex);
+    return item;
+  }
+  exportJSON.onclick = async () => {
+    const entries = chosen().map(appRecord);
+    const json = JSON.stringify(entries, null, 2);
+    locked = true;
+    refreshSelection();
+    let copied = false;
+    try { await copy(json); copied = true; } catch (_) {}
+    locked = false;
+    refreshSelection();
+    if (copied) {
+      report.textContent = 'Copied ' + entries.length + '. Use History → Import in WhatColorIsThis.' +
+        (entries.length > 50 ? ' Android history holds 50 colors.' : '');
+    } else {
+      report.textContent = 'Copy the selected JSON manually.';
+      manual.hidden = false;
+      manual.value = json;
+      manual.focus();
+      manual.select();
+    }
+  };
+  erase.onclick = async () => {
+    const list = chosen();
+    const names = list.slice(0,4).map(row => row.querySelector('.wcit-name').textContent.slice(0,60));
+    if (list.length > 4) names.push('…');
+    if (!window.confirm('Delete ' + list.length + ' selected colors from this catalogue?\n\n' +
+        names.join('\n') + '\n\nThis cannot be undone.')) return;
+    locked = true;
+    refreshSelection();
+    report.textContent = 'Deleting…';
+    let problem;
+    try {
+      problem = await updateNote(null, {removeMany:list.map(row => sources.get(row))});
+    } catch (_) { problem = 'Deletion unconfirmed. Reload the note before retrying.'; }
+    locked = false;
+    if (problem) {
+      refreshSelection();
+      report.textContent = problem;
+      return;
+    }
+    for (const row of list) row.remove();
+    selectMode(false);
+    syncToggle();
+    if (empty && !firstRow()) empty.hidden = false;
+    report.textContent = 'Deleted ' + list.length + ' from the catalogue.';
+  };
   function syncToggle() {
     const list = rows();
     toggle.disabled = !list.length;
+    select.disabled = !list.length || !panel.hidden;
     toggle.textContent = list.length && list.every(row => row.open) ? 'Collapse all' : 'Expand all';
   }
   // Each row emits a toggle event. Refresh the label once per frame.
@@ -237,6 +367,7 @@ Tags: WhatColorIsThis, Colors
   report.setAttribute('role', 'status');
   function showImport(open) {
     panel.hidden = !open;
+    select.disabled = open || !firstRow();
     bulk.setAttribute('aria-expanded', String(open));
     paste.value = file.value = report.textContent = '';
     if (!open && !bulk.disabled) bulk.focus();
@@ -325,7 +456,7 @@ Tags: WhatColorIsThis, Colors
       return (await response.text()).replace(/\r\n/g, '\n');
     }
     const note = await readNote();
-    const marker = note.indexOf('\n<!-- WCIT renderer v8.');
+    const marker = note.indexOf('\n<!-- WCIT renderer v9.');
     if (marker < 0) return 'Renderer changed. Reload the note.';
     let start = marker, end = marker;
     if (source !== null) {
@@ -337,7 +468,23 @@ Tags: WhatColorIsThis, Colors
       }
     } else if (change.remove) throw Error();
     let content;
-    if (change.replace) {
+    if (change.removeMany) {
+      // Locate every selected block before writing anything. Work backwards
+      // so removing a block cannot shift the offsets of earlier records.
+      const ranges = [];
+      for (const json of change.removeMany) {
+        const block = '\n' + fence(json);
+        const at = note.indexOf(block + '\n');
+        if (at < 0 || at + block.length >= marker || at !== note.lastIndexOf(block + '\n')) {
+          return 'A selected record changed or appears twice. Reload the note. Nothing deleted.';
+        }
+        ranges.push([at, at + block.length]);
+      }
+      content = note;
+      for (const [from,to] of ranges.sort((a,b) => b[0] - a[0])) {
+        content = content.slice(0,from) + content.slice(to);
+      }
+    } else if (change.replace) {
       content = note.slice(0,start) + '\n' + change.replace + note.slice(end);
     } else if (change.remove) {
       // Remove only the selected fence and one adjacent line break.
@@ -702,6 +849,13 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
     const summary = add(row, 'summary', '');
     add(summary, 'span', '', 'wcit-dot').style.backgroundColor = m.hex;
     add(summary, 'span', m.name, 'wcit-name');
+    summary.addEventListener('click', event => {
+      if (selection.hidden) return;
+      event.preventDefault();
+      if (locked) return;
+      mark(row, !row.classList.contains('wcit-checked'));
+      refreshSelection();
+    });
     // Build each measurement panel only when the reader first opens it.
     row.addEventListener('toggle', () => {
       scheduleToggle();
