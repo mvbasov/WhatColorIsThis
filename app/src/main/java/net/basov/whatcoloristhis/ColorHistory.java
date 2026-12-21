@@ -42,6 +42,7 @@ final class ColorHistory {
         final int sampleSize;
         String name;
         String note = "";
+        JSONObject cct;
 
         ColorEntry(int color, String name, long timestamp) {
             this(UUID.randomUUID(), color, name, timestamp, null, null, null, null, false, 0);
@@ -160,6 +161,7 @@ final class ColorHistory {
                     .put(Color.green(e.color)).put(Color.blue(e.color)));
         }
         obj.put("timestamp", e.timestamp);
+        obj.put("cct", e.cct);
         obj.put("wb", e.wb).put("original", e.original);
         if (e.device != null) {
             obj.put("device", e.device).put("flash", e.flash)
@@ -193,6 +195,21 @@ final class ColorHistory {
         Object value = obj.get(key);
         if (!(value instanceof String)) throw new JSONException("Expected text " + key);
         return (String) value;
+    }
+
+    private static JSONObject readTemperature(JSONObject data) throws JSONException {
+        int estimate = integer(data, "estimated");
+        Object value = data.get("duv");
+        if (!CctProfile.valid(estimate) || !(value instanceof Number)
+                || !(Math.abs(((Number) value).doubleValue()) <= 0.05))
+            throw new JSONException("Invalid light temperature");
+        JSONObject result = new JSONObject().put("estimated", estimate).put("duv", value);
+        if (data.has("calibrated")) {
+            int adjusted = integer(data, "calibrated");
+            if (!CctProfile.valid(adjusted)) throw new JSONException("Invalid calibrated temperature");
+            result.put("calibrated", adjusted);
+        }
+        return result;
     }
 
     private static JSONObject readBalance(JSONObject obj) throws JSONException {
@@ -278,6 +295,7 @@ final class ColorHistory {
         }
         ColorEntry entry = new ColorEntry(id, color, name, ts, readBalance(obj), obj.optString("original", null),
                 device, appVersion, flash, size);
+        if (obj.has("cct")) entry.cct = readTemperature(obj.getJSONObject("cct"));
         if (obj.has("note")) entry.note = text(obj, "note");
         return entry;
     }

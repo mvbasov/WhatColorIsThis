@@ -161,6 +161,14 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
         return label;
     }
 
+    JSONObject temperatureRecord(AppSettings settings) throws JSONException {
+        if (temperature(settings).isEmpty()) return null;
+        JSONObject reading = new JSONObject().put("estimated", white.getInt("cct"))
+                .put("duv", white.getDouble("duv"));
+        if (calibratedKelvin != 0) reading.put("calibrated", calibratedKelvin);
+        return reading;
+    }
+
     JSONObject snapshot(boolean calibrated) throws JSONException {
         JSONObject data = frame(sampleTime, sample);
         data.put("sensor", sensor);

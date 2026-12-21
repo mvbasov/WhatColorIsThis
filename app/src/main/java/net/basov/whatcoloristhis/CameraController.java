@@ -312,9 +312,11 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                     .put("measured", new JSONArray().put((ref >> 16) & 255)
                             .put((ref >> 8) & 255).put(ref & 255));
         }
-        return new ColorHistory.ColorEntry(UUID.randomUUID(), color, ColorHistory.formatTimestamp(now),
+        ColorHistory.ColorEntry entry = new ColorHistory.ColorEntry(UUID.randomUUID(), color, ColorHistory.formatTimestamp(now),
                 now, wb, wb == null ? null : ColorUtils.hex(original), device, BuildConfig.VERSION_NAME,
                 sampleFlash, sampleSizePx);
+        if (balance != null) entry.cct = diagnostics.temperatureRecord(settings);
+        return entry;
     }
 
     boolean acceptsProfile(CctProfile p) {

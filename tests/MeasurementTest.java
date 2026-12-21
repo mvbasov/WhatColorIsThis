@@ -76,6 +76,18 @@ public final class MeasurementTest {
                     .device.getJSONObject("diagnostics").getInt("iso") == 160);
         }
         copy.device.remove("diagnostics");
+        copy.cct = new JSONObject().put("estimated", 4450).put("calibrated", 5000).put("duv", -0.004099);
+        store.save(List.of(copy));
+        List<ColorEntry> snapshot = ColorHistory.parseStored(store.storedValue());
+        ColorEntry measured = ColorHistory.fromJson(ColorHistory.toJson(snapshot)).get(0);
+        check(ColorHistory.importItem(ColorHistory.exportItem(measured)).cct.toString().equals(copy.cct.toString()));
+        copy.cct.remove("calibrated");
+        check(measured.cct.getInt("calibrated") == 5000);
+        check(!ColorHistory.importItem(ColorHistory.exportItem(copy)).cct.has("calibrated"));
+        for (Object bad : List.of("wrong", new JSONObject(), new JSONObject().put("estimated", 5000)
+                .put("duv", 1), new JSONObject().put("estimated", 4000).put("duv", 0).put("calibrated", -1)))
+            reject(new JSONObject(json).put("cct", bad).toString());
+        copy.cct = null;
         copy.note = "";
         check(ColorHistory.importItem(ColorHistory.exportItem(copy)).note.isEmpty());
         check(copy.original.equals(sample.original) && copy.color == sample.color);

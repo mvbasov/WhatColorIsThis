@@ -224,6 +224,12 @@ final class HistoryDialog extends ArrayAdapter<ColorEntry> {
             text += String.format(java.util.Locale.US, "\nWB  R × %.6f  G × %.6f  B × %.6f",
                     e.wb.optDouble("r"), e.wb.optDouble("g"), e.wb.optDouble("b"));
         }
+        if (e.cct != null) {
+            text += "\n\nEstimated CCT " + e.cct.optInt("estimated") + " K";
+            if (e.cct.has("calibrated"))
+                text += "\nCalibrated CCT " + e.cct.optInt("calibrated") + " K";
+            text += String.format(java.util.Locale.US, "\nDuv %+.6f", e.cct.optDouble("duv"));
+        }
         if (e.device != null) {
             text += "\n\n" + e.device.optString("manufacturer") + " " + e.device.optString("model")
                     + "\nCamera " + e.device.optString("camera") + " · Torch " + (e.flash ? "on" : "off")
