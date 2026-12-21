@@ -4,13 +4,21 @@ Tags: WhatColorIsThis, Colors
 
 # Color catalogue
 
-<p id="wcit-empty">In Quick Notes, copy a complete <code>whatcoloristhis</code> block. Paste it in the source of this note above the renderer, then save.</p>
+<p id="wcit-empty">Use + for one color or Import JSON for your Android history.</p>
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v7. Keep this section last. -->
+<!-- WCIT renderer v8. Keep this section last. -->
 <style>
-#wcit-add { display:block; margin:0 0 4px auto; color:inherit; background:transparent; border:1px solid #888a; border-radius:8px; width:44px; height:44px; font:24px system-ui; cursor:pointer }
+#wcit-tools { margin:0 0 .6em; font:inherit; overflow-wrap:anywhere }
+#wcit-tools .wcit-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+#wcit-tools button { font:inherit; font-size:14px; min-height:44px; border:1px solid #888a; color:inherit; background:transparent; border-radius:8px; padding:0 .65em; cursor:pointer }
+#wcit-tools button:disabled { opacity:.55 }
+#wcit-tools #wcit-add { width:44px; padding:0; font:24px system-ui }
+#wcit-import { margin:.7em 0; font-size:.9em }
+#wcit-import textarea,#wcit-import input { display:block; box-sizing:border-box; width:100%; margin:.5em 0; color:inherit; font-size:16px }
+#wcit-import textarea { padding:.5em; background:transparent; border:1px solid #888a; border-radius:6px; user-select:text; -webkit-user-select:text }
+#wcit-tools [role=status]:not(:empty) { font-size:.9em; margin-top:.6em }
 .wcit-record { margin:0; padding:0; border-bottom:1px solid #8884; overflow-wrap:anywhere; font:inherit }
 .wcit-record > summary { display:flex; align-items:center; gap:.7em; min-height:40px; padding:0 4px; cursor:pointer; list-style:none; line-height:1.25 }
 .wcit-record > summary::-webkit-details-marker { display:none }
@@ -162,12 +170,128 @@ Tags: WhatColorIsThis, Colors
       return {status:'Clipboard read failed (' + error.name + ')'};
     }
   }
-  const plus = document.createElement('button');
+  // The renderer lives at the end of the note, even if the user moved the records.
+  const anchor = document.currentScript;
+  const tools = document.createElement('div');
+  tools.id = 'wcit-tools';
+  const preview = anchor.closest('#omn-preview');
+  if (preview) preview.prepend(tools);
+  else (blocks[0]?.parentElement || empty || anchor).before(tools);
+  const toolbar = add(tools, 'div', '', 'wcit-buttons');
+  function button(parent, title) {
+    const b = add(parent, 'button', title);
+    b.type = 'button';
+    return b;
+  }
+  const plus = button(toolbar, '+');
   plus.id = 'wcit-add';
-  plus.type = 'button';
-  plus.textContent = '+';
   plus.setAttribute('aria-label', 'Add color');
-  (empty || blocks[0]?.parentElement || document.currentScript).before(plus);
+  const toggle = button(toolbar, 'Expand all');
+  const bulk = button(toolbar, 'Import JSON');
+  const rows = () => Array.from(document.querySelectorAll('details.wcit-record'));
+  function syncToggle() {
+    const list = rows();
+    toggle.disabled = !list.length;
+    toggle.textContent = list.length && list.every(row => row.open) ? 'Collapse all' : 'Expand all';
+  }
+  // Each row emits a toggle event. Refresh the label once per frame.
+  let toggleFrame;
+  function scheduleToggle() {
+    if (toggleFrame) return;
+    toggleFrame = requestAnimationFrame(() => { toggleFrame = null; syncToggle(); });
+  }
+  toggle.onclick = () => {
+    const list = rows();
+    const expand = list.some(row => !row.open);
+    for (const row of list) row.open = expand;
+    syncToggle();
+  };
+  function insertRows(entries) {
+    const fragment = document.createDocumentFragment();
+    for (const entry of entries) fragment.append(render(entry, serialize(entry)));
+    const first = fragment.firstElementChild;
+    (firstRow() || anchor).before(fragment);
+    if (empty) empty.hidden = true;
+    syncToggle();
+    return first;
+  }
+  const panel = add(tools, 'div', '');
+  panel.id = 'wcit-import';
+  panel.hidden = true;
+  bulk.setAttribute('aria-controls', panel.id);
+  bulk.setAttribute('aria-expanded', 'false');
+  const label = add(panel, 'label', 'Paste the array from History → Export JSON or select a file.');
+  const paste = add(panel, 'textarea', '');
+  paste.id = label.htmlFor = 'wcit-json';
+  paste.rows = 4;
+  paste.spellcheck = false;
+  paste.autocomplete = 'off';
+  const file = add(panel, 'input', '');
+  file.type = 'file';
+  file.accept = '.json,.txt,application/json,text/plain';
+  file.setAttribute('aria-label', 'History file');
+  const actions = add(panel, 'div', '', 'wcit-buttons');
+  const run = button(actions, 'Import new records');
+  const cancel = button(actions, 'Cancel');
+  const report = add(tools, 'div', '');
+  report.setAttribute('role', 'status');
+  function showImport(open) {
+    panel.hidden = !open;
+    bulk.setAttribute('aria-expanded', String(open));
+    paste.value = file.value = report.textContent = '';
+    if (!open && !bulk.disabled) bulk.focus();
+  }
+  bulk.onclick = () => showImport(panel.hidden);
+  cancel.onclick = () => showImport(false);
+  function lockImport(locked) {
+    for (const control of [bulk, paste, file, run, cancel]) control.disabled = locked;
+  }
+  file.onchange = async () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    lockImport(true);
+    paste.value = report.textContent = '';
+    try { paste.value = await selected.text(); }
+    catch (_) { report.textContent = 'Cannot read this file. Paste the JSON instead.'; }
+    finally { file.value = ''; lockImport(false); }
+  };
+  run.onclick = async () => {
+    let history;
+    try { history = JSON.parse(paste.value.trim()); } catch (_) {}
+    if (!Array.isArray(history)) {
+      report.textContent = 'Expected a JSON array. In History, press Export JSON.';
+      return;
+    }
+    const batch = {entries:[], duplicates:0, invalid:0};
+    const seen = new Set();
+    for (const raw of history) {
+      // Android backups omit version. Individual catalogue blocks require it.
+      const m = {version:1, ...raw};
+      if (!m.id || !valid(m) || ('rgb' in m && (!Array.isArray(m.rgb) || m.rgb.length !== 3 ||
+          !rgbOf(m.hex).every((n,i) => m.rgb[i] === n)))) {
+        batch.invalid++;
+        continue;
+      }
+      const id = m.id.toLowerCase();
+      if (seen.has(id)) { batch.duplicates++; continue; }
+      seen.add(id);
+      batch.entries.push(m);
+    }
+    lockImport(true);
+    report.textContent = 'Checking history…';
+    try {
+      if (batch.entries.length) {
+        const problem = await updateNote(null, {batch});
+        if (problem) { report.textContent = problem; return; }
+        if (batch.entries.length) insertRows(batch.entries);
+      }
+      if (!batch.invalid) showImport(false);
+      report.textContent = 'Imported ' + batch.entries.length + ' · Duplicates ' + batch.duplicates +
+        ' · Invalid or missing ID ' + batch.invalid;
+    } catch (_) {
+      report.textContent = 'Import unconfirmed. Check the note and write access before retrying.';
+    } finally { lockImport(false); }
+  };
   plus.onclick = async () => {
     plus.disabled = true;
     try {
@@ -201,7 +325,7 @@ Tags: WhatColorIsThis, Colors
       return (await response.text()).replace(/\r\n/g, '\n');
     }
     const note = await readNote();
-    const marker = note.indexOf('\n<!-- WCIT renderer v7.');
+    const marker = note.indexOf('\n<!-- WCIT renderer v8.');
     if (marker < 0) return 'Renderer changed. Reload the note.';
     let start = marker, end = marker;
     if (source !== null) {
@@ -219,15 +343,23 @@ Tags: WhatColorIsThis, Colors
       // Remove only the selected fence and one adjacent line break.
       content = note.slice(0,start) + note.slice(end);
     } else {
-      const item = change.insert;
-      if (change.id) {
-        const records = /^\x60{3}whatcoloristhis\n([\s\S]*?)\n\x60{3}$/gm;
+      let item = change.insert;
+      if (change.id || change.batch) {
+        const ids = new Set();
+        const records = /^ {0,3}\x60{3}whatcoloristhis[ \t]*\n([\s\S]*?)\n {0,3}\x60{3}[ \t]*$/gm;
         for (const match of note.slice(0,marker).matchAll(records)) {
           let existing;
           try { existing = JSON.parse(match[1]); } catch (_) { continue; }
-          if (typeof existing?.id === 'string' && existing.id.toLowerCase() === change.id.toLowerCase()) {
-            return 'This ID is already in the catalogue.';
-          }
+          if (typeof existing?.id === 'string') ids.add(existing.id.toLowerCase());
+        }
+        if (change.id && ids.has(change.id.toLowerCase())) return 'This ID is already in the catalogue.';
+        if (change.batch) {
+          const batch = change.batch;
+          const fresh = batch.entries.filter(m => !ids.has(m.id.toLowerCase()));
+          batch.duplicates += batch.entries.length - fresh.length;
+          batch.entries = fresh;
+          if (!fresh.length) return;
+          item = fresh.map(m => fence(serialize(m))).join('\n\n');
         }
       }
       // A previous POST may have succeeded even if its reply was lost.
@@ -507,11 +639,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
         notice.textContent = 'Saving…';
         const problem = await updateNote(source, {insert:item, id:entry === m ? m.id : null});
         if (problem) { notice.textContent = problem; return; }
-        const added = render(entry, json);
-        const first = firstRow();
-        if (first) first.before(added);
-        else plus.after(added);
-        if (empty) empty.hidden = true;
+        const added = insertRows([entry]);
         busy = false;
         close();
         added.querySelector('summary').focus();
@@ -576,6 +704,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
     add(summary, 'span', m.name, 'wcit-name');
     // Build each measurement panel only when the reader first opens it.
     row.addEventListener('toggle', () => {
+      scheduleToggle();
       if (row.open && row.childElementCount === 1) {
         fillDetails(add(row, 'div', '', 'wcit-body'), m, source);
       }
@@ -704,6 +833,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
         const rows = Array.from(document.querySelectorAll('details.wcit-record'));
         const index = rows.indexOf(row);
         row.remove();
+        syncToggle();
         const next = rows[index + 1] || rows[index - 1];
         if (next) next.querySelector('summary').focus({preventScroll:true});
         else if (empty) empty.hidden = false;
@@ -725,5 +855,6 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       block.parentElement.before(document.createTextNode('Invalid or unsupported measurement. Check the source below.'));
     }
   }
+  syncToggle();
 })();
 </script>

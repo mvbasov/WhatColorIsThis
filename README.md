@@ -146,6 +146,24 @@ To update, back up your populated note. Replace only the section from the
 `<!-- WCIT renderer` marker to the end with the same section of the new file.
 Keep your headings, notes and color blocks above that marker.
 
+### Import Android history into the catalogue
+
+At the top, **+** opens one color. **Expand all** opens every color and
+changes to **Collapse all**. The controls affect only catalogue entries.
+
+1. In WhatColorIsThis, open **History → Export JSON**. The **Copy all**
+   command under Settings uses Markdown, a different format.
+2. In the catalogue, press **Import JSON**. Paste the array or select a
+   JSON or text file. On Android you can paste from the keyboard.
+3. Press **Import new records**. The catalogue reports the imported,
+   duplicate and invalid counts. It adds the new records at the top in
+   export order with their IDs, notes and capture data intact.
+
+Each UUID is accepted once, ignoring letter case. The first valid entry
+wins within a batch. Existing names and notes stay unchanged. Records
+without a valid ID are skipped. Equal colors with different IDs are kept.
+A malformed JSON array causes no changes. Import needs write access.
+
 ### Rename a color in OMN-Go
 
 Expand a measurement or variation, select **Rename**, enter a nonempty
