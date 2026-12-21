@@ -31,7 +31,9 @@ if the camera supports white balance lock.
    area away from glare and shadows. Let the preview settle.
 3. Press **Capture** to start calibration. This press saves nothing to history.
    Hold still until **WB✓** turns green.
-4. Remove the reference. Aim at the object and press **Capture** to save its color.
+4. To measure an object, remove the reference, aim at the object and press
+   **Capture** to save its color. To [prepare a temperature calibration point](#preparing-color-temperature-calibration-measurements),
+   leave the grey card in place and press **Capture** again.
 
 Use plain white printer paper or the matching side of a photographic card.
 The grey option accepts darker samples. The 18% rating describes reflectance.
@@ -76,6 +78,50 @@ lens before applying the profile. It linearly interpolates between
 adjacent measured temperatures. Outside the measured interval it shows
 the unadjusted estimate. No profile changes RGB, WB gains or saved records.
 
+### Preparing color temperature calibration measurements
+
+Use **WCIT Diagnostic** to save one grey card measurement per light
+setting. Start with three points covering the warm end, middle and cool
+end of the range you use. The app accepts 2–50 points.
+
+For example, set a Ulanzi VL120 RGB to CCT mode at 100% brightness and
+use **2500 K, 6000 K and 9000 K**. These are example lamp settings.
+A lamp's displayed temperature can differ from its actual output.
+
+Use a matte 18% grey card. Keep the phone, card and light in fixed
+positions. Turn off the phone torch and avoid other light sources.
+Aim the camera straight at the card and light it from the side at about
+45°. Keep the entire 21 × 21 sampling area clear of glare and shadows.
+
+Repeat these steps **for each light setting**.
+
+1. Tap **WB** to reset any active calibration. Set the lamp temperature
+   and let the light stabilize.
+2. Tap **WB**, select **Photo grey (18%)**, enable **Lock exposure until
+   WB resets** if supported, then tap **Next**.
+3. Let the preview settle. Press **Capture** once to calibrate WB.
+   Wait for **WB✓** to turn green.
+4. **Leave the grey card in place.** Press **Capture** again to save
+   the card measurement to history.
+5. In **History**, press and hold the new entry, choose **Note** and
+   record the lamp setting, for example `VL120 6000 K`. Use this value
+   as the reference when you create the profile.
+
+You can leave an existing temperature profile enabled. The editor uses
+the original camera estimate (`device.diagnostics.cct`) before profile
+adjustment. A neutral grey result after WB is expected.
+
+#### Which history entries can I use?
+
+The editor lists captures with matched diagnostic metadata and a CCT
+estimate from 1500 to 25000 K. The manufacturer and model must match
+the current phone. The first point selects the camera and lens for the
+profile. Estimates already in the profile are excluded.
+
+Captures without WB can qualify. For consistent reference points, use
+the grey card procedure above. Regular app captures lack the diagnostic
+metadata required by the editor.
+
 ### Create a profile in WCIT Diagnostic
 
 1. Open **Settings → Color temperature calibration → Create from history**.
@@ -85,6 +131,12 @@ the unadjusted estimate. No profile changes RGB, WB gains or saved records.
 3. Tap a pair to edit its reference or remove it. **Save** stores and enables
    the profile. **Edit points** reopens the saved pairs. **Copy profile**
    puts the profile JSON on the clipboard for the regular app.
+
+To check the profile, use a lamp setting between two reference points.
+Repeat the grey card procedure with the profile enabled. Look for
+`K*` in the live readout. Press and hold the new history entry and
+choose **Details** to compare the estimated and calibrated temperatures
+with the lamp setting. Changing a profile leaves earlier entries unchanged.
 
 The JSON type is `wcit-cct-profile`, version 1. It includes `manufacturer`,
 `model`, `camera`, `physicalCamera` (empty when unreported), and `points`,
