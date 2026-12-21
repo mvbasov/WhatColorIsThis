@@ -26,6 +26,7 @@ java -m "$compiler" "$out/BuildConfig.java" -encoding UTF-8 -cp "$jar" -d "$out"
   app/src/main/java/net/basov/whatcoloristhis/ColorUtils.java \
   app/src/main/java/net/basov/whatcoloristhis/ColorHistory.java \
   app/src/main/java/net/basov/whatcoloristhis/Illuminant.java tests/IlluminantTest.java \
+  app/src/main/java/net/basov/whatcoloristhis/CctProfile.java tests/CctProfileTest.java \
   app/src/main/java/net/basov/whatcoloristhis/AppSettings.java \
   tests/ColorHistoryTest.java tests/AppSettingsTest.java tests/MeasurementTest.java
 java -cp "$out:$jar" net.basov.whatcoloristhis.ColorHistoryTest
@@ -33,3 +34,4 @@ java -cp "$out:$jar" net.basov.whatcoloristhis.AppSettingsTest
 java -cp "$out:$jar" net.basov.whatcoloristhis.MeasurementTest
 done
 java -cp "$out:$jar" net.basov.whatcoloristhis.IlluminantTest
+java -cp "$out:$jar" net.basov.whatcoloristhis.CctProfileTest
