@@ -66,10 +66,10 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private WhiteBalance balance;
     private volatile WhiteBalance pending;
     private long lockedAt;
-    private final CameraDiagnostics diagnostics = BuildConfig.DIAGNOSTIC ? new CameraDiagnostics() : null;
+    private final CameraDiagnostics diagnostics = new CameraDiagnostics();
 
     private void repeatPreview(CameraCaptureSession session) throws CameraAccessException {
-        if (BuildConfig.DIAGNOSTIC) {
+        if (BuildConfig.DIAGNOSTIC || Boolean.TRUE.equals(previewBuilder.get(CaptureRequest.CONTROL_AWB_LOCK))) {
             // Camera state, timestamp matching and recording all run on the UI looper.
             session.setRepeatingRequest(previewBuilder.build(), diagnostics, null);
         } else {
@@ -168,7 +168,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 previewPixelsPerSample = CameraSizes.streamScale(previewSize, width, height)
                         / CameraSizes.streamScale(sampleSize, width, height);
                 backCameraId = id;
-                if (BuildConfig.DIAGNOSTIC) diagnostics.setSensor(manager, id, chars);
+                diagnostics.setSensor(manager, id, chars);
                 Integer orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 sensorOrientation = orientation == null ? 0 : orientation;
                 canLock = Boolean.TRUE.equals(chars.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE));
@@ -244,7 +244,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                             }
                             captureSession = session;
                             try {
-                                if (BuildConfig.DIAGNOSTIC) diagnostics.start(session);
+                                diagnostics.start(session);
                                 repeatPreview(session);
                             } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
                                 cameraFailed();
@@ -282,7 +282,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 if (awaitingCapture || reference != pending) return;
                 if (reference != null) {
                     if (timestamp >= lockedAt && reference.add(color)) {
-                        if (BuildConfig.DIAGNOSTIC) diagnostics.calibrated(timestamp);
+                        diagnostics.calibrated(timestamp);
                         finishBalance(reference);
                     }
                     return;
@@ -292,7 +292,8 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 original = color;
                 sampleSizePx = 2 * half + 1;
                 sampleFlash = torch;
-                activity.showSample(balance == null ? color : balance.apply(color), hasFlash, canLock);
+                activity.showSample(balance == null ? color : balance.apply(color), hasFlash, canLock,
+                        balance == null ? "" : diagnostics.temperature(settings));
             });
         } finally {
             image.close();
@@ -314,6 +315,10 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         return new ColorHistory.ColorEntry(UUID.randomUUID(), color, ColorHistory.formatTimestamp(now),
                 now, wb, wb == null ? null : ColorUtils.hex(original), device, BuildConfig.VERSION_NAME,
                 sampleFlash, sampleSizePx);
+    }
+
+    boolean acceptsProfile(CctProfile p) {
+        return diagnostics.accepts(p);
     }
 
     void whiteBalanceClicked() {
@@ -347,7 +352,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 @Override
                 public void onCaptureCompleted(CameraCaptureSession source, CaptureRequest request,
                                                TotalCaptureResult result) {
-                    if (BuildConfig.DIAGNOSTIC) diagnostics.onCaptureCompleted(source, request, result);
+                    diagnostics.onCaptureCompleted(source, request, result);
                     if (pending != reference || lockedAt != Long.MAX_VALUE) return;
                     Long time = result.get(CaptureResult.SENSOR_TIMESTAMP);
                     Integer state = result.get(CaptureResult.CONTROL_AWB_STATE);
@@ -445,7 +450,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         clearBalance();
         isFlashOn = false;
         activity.resetPreviewUi();
-        if (BuildConfig.DIAGNOSTIC) diagnostics.start(null);
+        diagnostics.start(null);
         previewBuilder = null;
         if (captureSession != null) { captureSession.close(); captureSession = null; }
         if (cameraDevice != null) { cameraDevice.close(); cameraDevice = null; }

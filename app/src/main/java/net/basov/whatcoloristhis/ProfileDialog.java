@@ -69,6 +69,7 @@ final class ProfileDialog {
             use.setOnCheckedChangeListener((v, checked) -> settings.enableProfile(checked));
             panel.addView(use);
         }
+        button("Import from clipboard", v -> importProfile());
         if (BuildConfig.DIAGNOSTIC) {
             button("Create from history", v -> new Editor(null).add());
             if (p != null) {
@@ -85,6 +86,22 @@ final class ProfileDialog {
         if (p != null) button("Remove profile", v -> new AlertDialog.Builder(activity)
                 .setMessage("Remove this profile? Saved measurements will stay unchanged.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, i) -> save(null)).show());
+    }
+
+    private void importProfile() {
+        try {
+            ClipData clip = activity.getSystemService(ClipboardManager.class).getPrimaryClip();
+            CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+            if (text == null) { message("Copy a WCIT temperature profile first"); return; }
+            CctProfile p = CctProfile.parse(text.toString());
+            if (!activity.acceptsProfile(p)) {
+                message("Profile does not match the available camera, or the camera is closed.");
+                return;
+            }
+            new AlertDialog.Builder(activity).setTitle("Import and enable profile?")
+                    .setMessage(p.summary() + (settings.profile() == null ? "" : "\nReplaces the saved profile."))
+                    .setNegativeButton("Cancel", null).setPositiveButton("Import", (d, i) -> save(p)).show();
+        } catch (JSONException | RuntimeException error) { message("Cannot read a valid temperature profile"); }
     }
 
     private void save(CctProfile p) {

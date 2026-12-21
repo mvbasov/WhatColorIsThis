@@ -17,7 +17,8 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// Only used in the diagnostic APK. All calls are on the UI looper.
+// Shared WB temperature estimation. Only diagnostic builds export frame metadata.
+// All calls are on the UI looper.
 final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
     private final LongSparseArray<TotalCaptureResult> recent = new LongSparseArray<>();
     private CameraCaptureSession session;
@@ -25,6 +26,12 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
     private TotalCaptureResult sample, reference;
 
     private JSONObject sensor;
+    private java.util.Set<String> lenses = java.util.Collections.emptySet();
+    private String activeLens = "";
+    private JSONObject white;
+    private CctProfile applied;
+    private int calibratedKelvin;
+    private String label = "";
     private CameraManager manager;
     private String cameraId;
     private final java.util.Map<String, JSONObject> profiles = new java.util.HashMap<>();
@@ -34,6 +41,10 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
         this.manager = manager;
         this.cameraId = cameraId;
         profiles.clear();
+        if (Build.VERSION.SDK_INT >= 29) {
+            try { lenses = camera.getPhysicalCameraIds(); }
+            catch (RuntimeException ignored) { lenses = java.util.Collections.emptySet(); }
+        }
         sensor = profile(camera);
     }
 
@@ -75,6 +86,8 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
 
     void start(CameraCaptureSession current) {
         session = current;
+        activeLens = "";
+        white = null;
         recent.clear();
         sample = reference = null;
         sampleTime = referenceTime = -1;
@@ -84,6 +97,7 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
     @Override public void onCaptureCompleted(CameraCaptureSession source, CaptureRequest request,
                                              TotalCaptureResult result) {
         if (source != session) return;
+        activeLens = lens(result);
         Long time = result.get(CaptureResult.SENSOR_TIMESTAMP);
         if (time == null) return;
         recent.put(time, result);
@@ -98,8 +112,53 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
     }
 
     void calibrated(long timestamp) {
+        white = null;
+        label = "";
+        applied = null;
+        calibratedKelvin = 0;
         referenceTime = timestamp;
         reference = recent.get(timestamp);
+    }
+
+    private static String lens(TotalCaptureResult result) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                String id = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID);
+                if (id != null) return id;
+            } catch (RuntimeException ignored) {
+                // The active physical ID is optional.
+            }
+        }
+        return "";
+    }
+
+    boolean accepts(CctProfile p) {
+        return session != null && p.manufacturer.equals(Build.MANUFACTURER) && p.model.equals(Build.MODEL)
+                && p.camera.equals(cameraId) && (p.physical.equals(activeLens) || lenses.contains(p.physical));
+    }
+
+    // The final reference result may arrive after its image. Compute once
+    // when available and only redo interpolation if the active profile changes.
+    String temperature(AppSettings settings) {
+        if (reference == null || !activeLens.equals(lens(reference))) return "";
+        if (white == null) {
+            try {
+                white = new JSONObject().put("matched", true).put("physicalCameraId", activeLens)
+                        .put("neutralColorPoint", numbers(reference.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT), 3));
+                estimate(white, new JSONObject());
+            } catch (JSONException | RuntimeException e) { white = new JSONObject(); }
+        }
+        int k = white.optInt("cct");
+        if (k == 0) return "";
+        CctProfile profile = settings.useProfile() ? settings.profile() : null;
+        if (label.isEmpty() || applied != profile) {
+            applied = profile;
+            calibratedKelvin = profile != null && profile.matches(Build.MANUFACTURER, Build.MODEL,
+                    cameraId, activeLens) ? profile.interpolate(k) : 0;
+            int display = calibratedKelvin == 0 ? k : calibratedKelvin;
+            label = "\nWB ≈ " + ((display + 50) / 100 * 100) + (calibratedKelvin == 0 ? " K" : " K*");
+        }
+        return label;
     }
 
     JSONObject snapshot(boolean calibrated) throws JSONException {
@@ -166,8 +225,8 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
         } catch (RuntimeException ignored) {
             // Optional on cameras without RAW support.
         }
-        if (Build.VERSION.SDK_INT >= 29)
-            data.put("physicalCameraId", result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID));
+        String physical = lens(result);
+        if (!physical.isEmpty()) data.put("physicalCameraId", physical);
         RggbChannelVector gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS);
         if (gains != null) data.put("gainsRggb", new JSONArray().put(gains.getRed())
                 .put(gains.getGreenEven()).put(gains.getGreenOdd()).put(gains.getBlue()));

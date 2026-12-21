@@ -329,8 +329,15 @@ public class MainActivity extends Activity {
         infoPill.setEnabled(true);
     }
 
-    void showSample(int color, boolean hasFlash, boolean canLock) {
-        if (color == displayedColor) return;
+    boolean acceptsProfile(CctProfile profile) {
+        return camera.acceptsProfile(profile);
+    }
+
+    private String displayedTemperature = "";
+
+    void showSample(int color, boolean hasFlash, boolean canLock, String temperature) {
+        if (color == displayedColor && temperature.equals(displayedTemperature)) return;
+        displayedTemperature = temperature;
         if (displayedColor == Color.TRANSPARENT) {
             if (canLock) wbButton.setVisibility(View.VISIBLE);
             if (hasFlash) flashButton.setVisibility(View.VISIBLE);
@@ -340,7 +347,7 @@ public class MainActivity extends Activity {
         displayedColor = color;
         colorSwatch.setBackgroundColor(color);
         hexLabel.setText(ColorUtils.hex(color) + "\n" + ColorUtils.rgb(color)
-                + "\n" + ColorUtils.hsl(color));
+                + "\n" + ColorUtils.hsl(color) + temperature);
     }
 
     void showFlashState(boolean enabled) {
