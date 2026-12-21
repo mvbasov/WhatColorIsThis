@@ -8,7 +8,7 @@ Tags: WhatColorIsThis, Colors
 
 <!-- Add headings, photographs, notes and measurement blocks here. -->
 
-<!-- WCIT renderer v6. Keep this section last. -->
+<!-- WCIT renderer v7. Keep this section last. -->
 <style>
 #wcit-add { display:block; margin:0 0 4px auto; color:inherit; background:transparent; border:1px solid #888a; border-radius:8px; width:44px; height:44px; font:24px system-ui; cursor:pointer }
 .wcit-record { margin:0; padding:0; border-bottom:1px solid #8884; overflow-wrap:anywhere; font:inherit }
@@ -22,7 +22,7 @@ Tags: WhatColorIsThis, Colors
 .wcit-record .wcit-name { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .wcit-record[open] .wcit-name { white-space:normal; font-weight:600; padding:.4em 0 }
 .wcit-record .wcit-note { white-space:pre-wrap; overflow-wrap:anywhere; margin:.65em 0 }
-.wcit-record textarea { box-sizing:border-box; width:100%; font:inherit; color:inherit; background:transparent; padding:.55em; border:1px solid #888a; border-radius:.35em }
+.wcit-record input, .wcit-record textarea { box-sizing:border-box; width:100%; font:inherit; color:inherit; background:transparent; padding:.55em; border:1px solid #888a; border-radius:.35em }
 .wcit-body { padding:0 4px 1em }
 .wcit-record time { display:block; opacity:.8; font-size:.85em }
 .wcit-strip { display:flex; gap:.4em; margin:.85em 0 }
@@ -201,7 +201,7 @@ Tags: WhatColorIsThis, Colors
       return (await response.text()).replace(/\r\n/g, '\n');
     }
     const note = await readNote();
-    const marker = note.indexOf('\n<!-- WCIT renderer v6.');
+    const marker = note.indexOf('\n<!-- WCIT renderer v7.');
     if (marker < 0) return 'Renderer changed. Reload the note.';
     let start = marker, end = marker;
     if (source !== null) {
@@ -617,18 +617,22 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
     const edit = add(bar, 'button', 'Edit copy');
     edit.type = 'button';
     edit.onclick = () => editor(card.parentElement, m, source);
+    const rename = add(bar, 'button', 'Rename');
     const noteButton = add(bar, 'button', m.note ? 'Edit note' : 'Add note');
-    noteButton.type = 'button';
-    noteButton.onclick = () => {
+    rename.type = noteButton.type = 'button';
+    rename.onclick = () => editField('name', rename);
+    noteButton.onclick = () => editField('note', noteButton);
+    function editField(key, trigger) {
+      const naming = key === 'name';
       const row = card.parentElement;
       const panel = add(card, 'div', '');
       bar.hidden = true;
-      const field = add(panel, 'textarea', '');
-      field.setAttribute('aria-label', 'Color note');
-      field.rows = 4;
-      field.value = m.note || '';
+      const field = add(panel, naming ? 'input' : 'textarea', '');
+      field.setAttribute('aria-label', naming ? 'Color name' : 'Color note');
+      if (!naming) field.rows = 4;
+      field.value = m[key] || '';
       const actions = add(panel, 'div', '', 'wcit-actions');
-      const save = add(actions, 'button', 'Save note');
+      const save = add(actions, 'button', naming ? 'Save name' : 'Save note');
       const cancel = add(actions, 'button', 'Cancel');
       save.type = cancel.type = 'button';
       const feedback = add(actions, 'span', '');
@@ -636,13 +640,18 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       cancel.onclick = () => {
         panel.remove();
         bar.hidden = false;
-        noteButton.focus();
+        trigger.focus();
       };
       save.onclick = async () => {
-        const note = field.value.trim();
-        if (note === (m.note || '')) { cancel.click(); return; }
+        const value = field.value.trim();
+        if (naming && !value) {
+          feedback.textContent = 'Enter a name.';
+          field.focus();
+          return;
+        }
+        if (value === (m[key] || '')) { cancel.click(); return; }
         const updated = {...m};
-        if (note) updated.note = note;
+        if (value) updated[key] = value;
         else delete updated.note;
         const json = serialize(updated);
         save.disabled = cancel.disabled = field.disabled = true;
@@ -651,6 +660,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
           const problem = await updateNote(source, {replace:fence(json)});
           if (problem) { feedback.textContent = problem; return; }
           sources.set(row, json);
+          if (naming) row.querySelector('.wcit-name').textContent = value;
           card.replaceChildren();
           fillDetails(card, updated, json);
         } catch (_) {
@@ -659,8 +669,17 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
           save.disabled = cancel.disabled = field.disabled = false;
         }
       };
+      field.onkeydown = event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape') cancel.click();
+        if (naming && event.key === 'Enter') {
+          event.preventDefault();
+          save.click();
+        }
+      };
       field.focus();
-    };
+      if (naming) field.select();
+    }
     const status = document.createElement('span');
     status.setAttribute('role', 'status');
     for (const [label, value] of [['Copy HEX',m.hex],['Copy RGB',rgbText],
@@ -677,7 +696,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
     remove.onclick = async () => {
       if (!window.confirm('Delete “' + m.name + '” (' + m.hex + ') from this catalogue?\nOther colors will stay.')) return;
       const row = card.parentElement;
-      remove.disabled = edit.disabled = true;
+      remove.disabled = edit.disabled = rename.disabled = noteButton.disabled = true;
       status.textContent = 'Deleting…';
       try {
         const problem = await updateNote(source, {remove:true});
@@ -691,7 +710,7 @@ footer{flex-wrap:wrap;margin-top:15px;border-top:1px solid var(--line);padding-t
       } catch (_) {
         status.textContent = 'Deletion unconfirmed. Reload the note before retrying.';
       } finally {
-        remove.disabled = edit.disabled = false;
+        remove.disabled = edit.disabled = rename.disabled = noteButton.disabled = false;
       }
     };
     bar.appendChild(status);

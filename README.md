@@ -146,6 +146,13 @@ To update, back up your populated note. Replace only the section from the
 `<!-- WCIT renderer` marker to the end with the same section of the new file.
 Keep your headings, notes and color blocks above that marker.
 
+### Rename a color in OMN-Go
+
+Expand a measurement or variation, select **Rename**, enter a nonempty
+name and press **Save name** or Enter. **Cancel** keeps the old name.
+The entry stays in place with its ID, note and measurement data intact.
+Renaming affects only the catalogue. Android history keeps its own name.
+
 ### Notes on colors
 
 Expand a color and select **Add note** or **Edit note**. Enter plain text
