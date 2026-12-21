@@ -381,11 +381,35 @@ The existing `wb.measured` remains the five-sample average.
   `calibrationTransform1/2` matrices. Each matrix has nine numbers in
   row-major order. Missing fields indicate unavailable or unusable data.
 
-To check support for color temperature estimation, calibrate once with
-the 18% grey card in steady light. Keep the card in place and press
-**Capture** again to save a measurement. Export that item with the
-light source setting in its note. This build collects the inputs only.
-It does not calculate Kelvin or change the measured color.
+### Estimated light temperature in the diagnostic export
+
+When you save a color, the diagnostic build estimates correlated color
+temperature from Camera2's scene neutral. It uses the DNG dual-illuminant
+method with inverse-temperature interpolation and finds the nearest
+blackbody color in CIE 1960 UCS. The calculation does not use the selected
+pixel color or adjust the preview, saved color or WB coefficients.
+
+Look in `device.diagnostics` for the sampled frame and in
+`device.diagnostics.lastCalibrationFrame` for the grey card reference.
+Each matched frame can include these values.
+
+- `cct` is the estimated temperature in kelvin, rounded to an integer.
+- `duv` is the signed distance from the Planckian locus. Positive values
+  are above the locus and negative values are below it.
+- `matrixCameraId` identifies the camera that supplied the matrices.
+  The app tries the active physical camera first and falls back to the
+  selected camera. The neutral point comes from the same capture result
+  in both calculations. It may represent the logical camera.
+- `logicalEstimate` contains the selected camera's estimate for comparison
+  when a physical profile worked and both estimates are available.
+
+`device.diagnostics.physicalSensors` stores the queried profiles by ID.
+A null entry indicates a failed lookup. The original `sensor` is unchanged.
+No estimate is saved for an unmatched frame, missing or invalid neutral,
+unusable profiles, or a result outside 1500–25000 K or |Duv| above 0.05.
+Each profile needs two distinct supported illuminants (codes 17–23) and
+both pairs of matrices. These estimates describe the camera's white point.
+They can differ substantially from a light source's nominal setting.
 
 The diagnostic build uses the same exposure and white balance requests as
 the regular app. Export directly before uninstalling. The regular app

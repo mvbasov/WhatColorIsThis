@@ -168,7 +168,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 previewPixelsPerSample = CameraSizes.streamScale(previewSize, width, height)
                         / CameraSizes.streamScale(sampleSize, width, height);
                 backCameraId = id;
-                if (BuildConfig.DIAGNOSTIC) diagnostics.setSensor(chars);
+                if (BuildConfig.DIAGNOSTIC) diagnostics.setSensor(manager, id, chars);
                 Integer orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 sensorOrientation = orientation == null ? 0 : orientation;
                 canLock = Boolean.TRUE.equals(chars.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE));

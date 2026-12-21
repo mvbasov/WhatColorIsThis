@@ -58,6 +58,8 @@ public final class MeasurementTest {
         check(copy.note.equals(sample.note));
         JSONObject frame = new JSONObject().put("timestampNs", 12345678901234L)
                 .put("matched", true).put("iso", 160).put("awbLock", true)
+                .put("cct", 4213).put("duv", -0.002386).put("matrixCameraId", "2")
+                .put("logicalEstimate", new JSONObject().put("cct", 4200).put("duv", 0.002))
                 .put("sensor", new JSONObject().put("referenceIlluminant1", 21)
                         .put("colorTransform1", new JSONArray("[1,-0.25,0,0,1,0,0,0,1]")))
                 .put("neutralColorPoint", new JSONArray("[0.62,1,0.72]"))

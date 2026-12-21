@@ -1,5 +1,7 @@
 package net.basov.whatcoloristhis;
 
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
@@ -23,19 +25,30 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
     private TotalCaptureResult sample, reference;
 
     private JSONObject sensor;
+    private CameraManager manager;
+    private String cameraId;
+    private final java.util.Map<String, JSONObject> profiles = new java.util.HashMap<>();
 
     // Read static metadata once for the selected rear camera, outside the frame loop.
-    void setSensor(CameraCharacteristics camera) {
-        sensor = new JSONObject();
-        characteristic(camera, "referenceIlluminant1", CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1);
-        characteristic(camera, "referenceIlluminant2", CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2);
-        characteristic(camera, "colorTransform1", CameraCharacteristics.SENSOR_COLOR_TRANSFORM1);
-        characteristic(camera, "colorTransform2", CameraCharacteristics.SENSOR_COLOR_TRANSFORM2);
-        characteristic(camera, "calibrationTransform1", CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM1);
-        characteristic(camera, "calibrationTransform2", CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM2);
+    void setSensor(CameraManager manager, String cameraId, CameraCharacteristics camera) {
+        this.manager = manager;
+        this.cameraId = cameraId;
+        profiles.clear();
+        sensor = profile(camera);
     }
 
-    private void characteristic(CameraCharacteristics camera, String name,
+    private static JSONObject profile(CameraCharacteristics camera) {
+        JSONObject sensor = new JSONObject();
+        characteristic(sensor, camera, "referenceIlluminant1", CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1);
+        characteristic(sensor, camera, "referenceIlluminant2", CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2);
+        characteristic(sensor, camera, "colorTransform1", CameraCharacteristics.SENSOR_COLOR_TRANSFORM1);
+        characteristic(sensor, camera, "colorTransform2", CameraCharacteristics.SENSOR_COLOR_TRANSFORM2);
+        characteristic(sensor, camera, "calibrationTransform1", CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM1);
+        characteristic(sensor, camera, "calibrationTransform2", CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM2);
+        return sensor;
+    }
+
+    private static void characteristic(JSONObject sensor, CameraCharacteristics camera, String name,
                                 CameraCharacteristics.Key<?> key) {
         try {
             Object value = camera.get(key);
@@ -92,8 +105,48 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
     JSONObject snapshot(boolean calibrated) throws JSONException {
         JSONObject data = frame(sampleTime, sample);
         data.put("sensor", sensor);
-        if (calibrated) data.put("lastCalibrationFrame", frame(referenceTime, reference));
+        JSONObject used = new JSONObject();
+        estimate(data, used);
+        if (calibrated) {
+            JSONObject last = frame(referenceTime, reference);
+            estimate(last, used);
+            data.put("lastCalibrationFrame", last);
+        }
+        if (used.length() > 0) data.put("physicalSensors", used);
         return data;
+    }
+
+    // Resolve the active lens separately for each matched frame. Do not query
+    // the camera service in onCaptureCompleted or assume the lens stayed fixed.
+    private void estimate(JSONObject data, JSONObject used) throws JSONException {
+        if (!data.optBoolean("matched")) return;
+        JSONArray neutral = data.optJSONArray("neutralColorPoint");
+        JSONObject logical = Illuminant.estimate(sensor, neutral);
+        JSONObject best = logical;
+        String source = cameraId;
+        String id = data.optString("physicalCameraId", "");
+        if (!id.isEmpty() && !id.equals(cameraId)) {
+            JSONObject physical = profiles.get(id);
+            if (physical == null) {
+                try {
+                    physical = profile(manager.getCameraCharacteristics(id));
+                    profiles.put(id, physical);
+                } catch (CameraAccessException | RuntimeException unavailable) {
+                    // Some logical cameras report an ID but deny access to its metadata.
+                }
+            }
+            used.put(id, physical == null ? JSONObject.NULL : physical);
+            JSONObject alternate = Illuminant.estimate(physical, neutral);
+            if (alternate != null) {
+                best = alternate;
+                source = id;
+                data.put("logicalEstimate", logical);
+            }
+        }
+        if (best != null) {
+            data.put("matrixCameraId", source).put("cct", best.getInt("cct"))
+                    .put("duv", best.getDouble("duv"));
+        }
     }
 
     private static JSONObject frame(long timestamp, TotalCaptureResult result) throws JSONException {
