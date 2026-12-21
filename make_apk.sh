@@ -5,8 +5,9 @@ options=()
 for arg in "$@"; do
   case "$arg" in
     --offline) options+=(--network=none --pull=never -e BUILD_OFFLINE=1) ;;
+    --diagnostic) options+=(-e WCIT_DIAGNOSTIC=1) ;;
     --info) options+=(-e BUILD_INFO=1) ;;
-    *) echo "Usage: $0 [--offline] [--info]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--offline] [--info] [--diagnostic]" >&2; exit 2 ;;
   esac
 done
 

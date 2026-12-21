@@ -266,6 +266,8 @@ final class ColorHistory {
             JSONObject d = obj.getJSONObject("device");
             device = new JSONObject().put("manufacturer", text(d, "manufacturer"))
                     .put("model", text(d, "model")).put("camera", text(d, "camera"));
+            if (BuildConfig.DIAGNOSTIC && d.optJSONObject("diagnostics") != null)
+                device.put("diagnostics", d.getJSONObject("diagnostics"));
             appVersion = text(obj, "appVersion");
             size = integer(obj, "sampleSize");
             if (size < 1 || size > 41 || size % 2 == 0 || !(obj.get("flash") instanceof Boolean))

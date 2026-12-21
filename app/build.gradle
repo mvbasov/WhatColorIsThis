@@ -2,17 +2,21 @@ plugins {
     id 'com.android.application'
 }
 
+def diagnostic = System.getenv('WCIT_DIAGNOSTIC') == '1'
+
 android {
     namespace 'net.basov.whatcoloristhis'
     compileSdk 35
     buildToolsVersion "35.0.0"
 
     defaultConfig {
-        applicationId "net.basov.whatcoloristhis"
+        applicationId (diagnostic ? 'net.basov.whatcoloristhis.diagnostic' : 'net.basov.whatcoloristhis')
         minSdk 24
         targetSdk 35
         versionCode 22
-        versionName "2.17.0"
+        versionName ("2.17.0" + (diagnostic ? "-diagnostic" : ""))
+        buildConfigField 'boolean', 'DIAGNOSTIC', diagnostic.toString()
+        manifestPlaceholders = [appLabel: diagnostic ? 'WCIT Diagnostic' : 'What color is this?']
         project.base.archivesName.set("WhatColorIsThis-v${versionName}")
     }
 

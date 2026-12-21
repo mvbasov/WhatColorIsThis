@@ -342,6 +342,33 @@ Dockerfile and rerun `./make_builder.sh`.
 The signed APK is in `app/build/outputs/apk/release/`.
 The version name and code are in [app/build.gradle](app/build.gradle).
 
+### Optional camera diagnostics
+
+Run `./make_apk.sh --diagnostic` (or add `--offline` with a warm cache).
+The **WCIT Diagnostic** APK uses `net.basov.whatcoloristhis.diagnostic`.
+It has its own history, permissions and settings. Omit the flag to build
+the normal app. Install only the normal APK for everyday use.
+
+Use **History → Export JSON** in the diagnostic app. Each new measurement
+includes `device.diagnostics`. For a calibrated color, `lastCalibrationFrame`
+contains the same fields for the last of the five accepted reference samples.
+The existing `wb.measured` remains the five-sample average.
+
+- `timestampNs` is the image timestamp in nanoseconds. Only an exact sensor
+  timestamp match from the current session supplies metadata. If `matched`
+  is false, the color is still saved. Repeat the capture or recalibrate if
+  the reference frame is missing.
+- `exposureNs`, `iso`, `postRawBoostPercent`, `aeState`, `aeLock`, `awbState`,
+  `awbLock`, `afState` and `focusDistance` are reported Camera2 values.
+  State numbers use Android constants. Focus distance uses the device's
+  lens calibration units. Unsupported fields are omitted.
+- `gainsRggb` contains camera gains in red, green-even, green-odd and blue
+  order. The app's separate WB coefficients remain in `wb`.
+
+The diagnostic build uses the same exposure and white balance requests as
+the regular app. Export directly before uninstalling. The regular app
+discards diagnostic fields on import.
+
 ## Test color formatting and camera sampling
 
 After building the Docker image, run `./test_colors.sh`. The tests use

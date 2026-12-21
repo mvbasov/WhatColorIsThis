@@ -364,6 +364,14 @@ public class MainActivity extends Activity {
         ColorHistory.prepend(history, entry);
         historyStore.save(history);
         String hex = ColorUtils.hex(color);
+        if (BuildConfig.DIAGNOSTIC) {
+            org.json.JSONObject data = entry.device.optJSONObject("diagnostics");
+            if (data == null || !data.optBoolean("matched")) {
+                Toast.makeText(this, "Saved " + hex + " without frame data. Retry capture.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
         Toast.makeText(this, "Captured " + hex, Toast.LENGTH_SHORT).show();
     }
 

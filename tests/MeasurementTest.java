@@ -56,6 +56,20 @@ public final class MeasurementTest {
         check(copy.id.equals(sample.id) && copy.timestamp == sample.timestamp);
         check(copy.name.equals("Wood") && copy.wb.getDouble("r") == (double) 0.9f);
         check(copy.note.equals(sample.note));
+        JSONObject frame = new JSONObject().put("timestampNs", 12345678901234L)
+                .put("matched", true).put("iso", 160).put("awbLock", true)
+                .put("lastCalibrationFrame", new JSONObject().put("exposureNs", 8000000));
+        copy.device.put("diagnostics", frame);
+        store.save(List.of(copy));
+        ColorEntry restoredFrame = ColorHistory.fromJson(ColorHistory.toJson(
+                ColorHistory.parseStored(store.storedValue()))).get(0);
+        check(restoredFrame.device.has("diagnostics") == BuildConfig.DIAGNOSTIC);
+        if (BuildConfig.DIAGNOSTIC) {
+            check(restoredFrame.device.getJSONObject("diagnostics").toString().equals(frame.toString()));
+            check(ColorHistory.importItem(ColorHistory.exportItem(restoredFrame))
+                    .device.getJSONObject("diagnostics").getInt("iso") == 160);
+        }
+        copy.device.remove("diagnostics");
         copy.note = "";
         check(ColorHistory.importItem(ColorHistory.exportItem(copy)).note.isEmpty());
         check(copy.original.equals(sample.original) && copy.color == sample.color);

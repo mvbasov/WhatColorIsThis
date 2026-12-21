@@ -17,7 +17,10 @@ fi
 java -m jdk.jartool/sun.tools.jar.Main tf "$jar" | grep -Fxq 'org/json/JSONObject.class' ||
   fail "Invalid Android JSON package: $jar. Set ANDROID_JSON_JAR to the JAR specified in Dockerfile."
 
-java -m "$compiler" -encoding UTF-8 -cp "$jar" -d "$out" \
+for diagnostic in false true; do
+echo "Testing DIAGNOSTIC=$diagnostic"
+echo "package net.basov.whatcoloristhis; final class BuildConfig { static final boolean DIAGNOSTIC = $diagnostic; }" > "$out/BuildConfig.java"
+java -m "$compiler" "$out/BuildConfig.java" -encoding UTF-8 -cp "$jar" -d "$out" \
   tests/stubs/android/content/SharedPreferences.java \
   tests/stubs/android/graphics/Color.java \
   app/src/main/java/net/basov/whatcoloristhis/ColorUtils.java \
@@ -27,3 +30,4 @@ java -m "$compiler" -encoding UTF-8 -cp "$jar" -d "$out" \
 java -cp "$out:$jar" net.basov.whatcoloristhis.ColorHistoryTest
 java -cp "$out:$jar" net.basov.whatcoloristhis.AppSettingsTest
 java -cp "$out:$jar" net.basov.whatcoloristhis.MeasurementTest
+done

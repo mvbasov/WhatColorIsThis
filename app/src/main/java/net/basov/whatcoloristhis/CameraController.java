@@ -66,6 +66,16 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     private WhiteBalance balance;
     private volatile WhiteBalance pending;
     private long lockedAt;
+    private final CameraDiagnostics diagnostics = BuildConfig.DIAGNOSTIC ? new CameraDiagnostics() : null;
+
+    private void repeatPreview(CameraCaptureSession session) throws CameraAccessException {
+        if (BuildConfig.DIAGNOSTIC) {
+            // Camera state, timestamp matching and recording all run on the UI looper.
+            session.setRepeatingRequest(previewBuilder.build(), diagnostics, null);
+        } else {
+            session.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+        }
+    }
 
     private boolean hasFlash;
     private volatile boolean isFlashOn;
@@ -232,7 +242,8 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                             }
                             captureSession = session;
                             try {
-                                session.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+                                if (BuildConfig.DIAGNOSTIC) diagnostics.start(session);
+                                repeatPreview(session);
                             } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
                                 cameraFailed();
                             }
@@ -268,10 +279,14 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 if (!isResumed || cameraDevice == null || reader != imageReader) return;
                 if (awaitingCapture || reference != pending) return;
                 if (reference != null) {
-                    if (timestamp >= lockedAt && reference.add(color)) finishBalance(reference);
+                    if (timestamp >= lockedAt && reference.add(color)) {
+                        if (BuildConfig.DIAGNOSTIC) diagnostics.calibrated(timestamp);
+                        finishBalance(reference);
+                    }
                     return;
                 }
                 // Keep the source sample even if two corrected colors round to the same RGB.
+                if (BuildConfig.DIAGNOSTIC) diagnostics.sampled(timestamp);
                 original = color;
                 sampleSizePx = 2 * half + 1;
                 sampleFlash = torch;
@@ -285,6 +300,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     ColorHistory.ColorEntry recordCapture(int color, long now) throws JSONException {
         JSONObject device = new JSONObject().put("manufacturer", Build.MANUFACTURER)
                 .put("model", Build.MODEL).put("camera", cameraDevice.getId());
+        if (BuildConfig.DIAGNOSTIC) device.put("diagnostics", diagnostics.snapshot(balance != null));
         JSONObject wb = null;
         if (balance != null) {
             int ref = balance.measured();
@@ -327,6 +343,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 @Override
                 public void onCaptureCompleted(CameraCaptureSession source, CaptureRequest request,
                                                TotalCaptureResult result) {
+                    if (BuildConfig.DIAGNOSTIC) diagnostics.onCaptureCompleted(source, request, result);
                     if (pending != reference || lockedAt != Long.MAX_VALUE) return;
                     Long time = result.get(CaptureResult.SENSOR_TIMESTAMP);
                     Integer state = result.get(CaptureResult.CONTROL_AWB_STATE);
@@ -348,9 +365,9 @@ final class CameraController implements TextureView.SurfaceTextureListener,
     }
 
     private void finishBalance(WhiteBalance reference) {
-        // Keep AWB locked without requesting further frame metadata.
+        // Keep AWB locked while sampling colors.
         try {
-            captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+            repeatPreview(captureSession);
         } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
             balanceFailed("Camera could not resume the calibrated preview.");
             return;
@@ -379,7 +396,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         if (pending == null && balance == null) return;
         try {
             previewBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, false);
-            captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+            repeatPreview(captureSession);
             clearBalance();
             activity.showWhiteBalance(false, false);
         } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
@@ -400,7 +417,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         int mode = isFlashOn ? CaptureRequest.FLASH_MODE_OFF : CaptureRequest.FLASH_MODE_TORCH;
         try {
             previewBuilder.set(CaptureRequest.FLASH_MODE, mode);
-            captureSession.setRepeatingRequest(previewBuilder.build(), null, bgHandler);
+            repeatPreview(captureSession);
             isFlashOn = !isFlashOn;
             activity.showFlashState(isFlashOn);
         } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
@@ -417,6 +434,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
         clearBalance();
         isFlashOn = false;
         activity.resetPreviewUi();
+        if (BuildConfig.DIAGNOSTIC) diagnostics.start(null);
         previewBuilder = null;
         if (captureSession != null) { captureSession.close(); captureSession = null; }
         if (cameraDevice != null) { cameraDevice.close(); cameraDevice = null; }
