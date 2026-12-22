@@ -38,23 +38,26 @@ public final class CctProfileTest {
             catch (JSONException expected) { }
         }
         String preset = CctProfile.vl120().encode();
-        if (BuildConfig.DIAGNOSTIC) {
-            CctProfile q = CctProfile.parse(preset);
-            check(q.qMode && q.interpolate(364056) == 2500 && q.interpolate(1708419) == 9000);
-            check(q.interpolate(364055) == 0 && q.interpolate(1708420) == 0);
-            check(q.interpolate(715408) == 3600 && q.interpolate(787801) == 3959);
-            check(q.interpolate(929982) == 4923 && q.interpolate(1146542) == 5942);
-            check(CctProfile.qKey(1, 0, 1, 1) == 0 && CctProfile.qKey(1, 1, Double.NaN, 1) == 0);
-            check(CctProfile.qKey(2, 1, .25, 1) == 250000);
-            check(CctProfile.historyKey(new JSONObject(), null) == 0);
-            settings.saveProfile(q);
-            check(new AppSettings(prefs).profile().qMode);
-            try { CctProfile.parse(preset.replace("q15", "other")); throw new AssertionError(); }
-            catch (JSONException expected) { }
-        } else {
-            try { CctProfile.parse(preset); throw new AssertionError(); }
-            catch (JSONException expected) { }
-        }
+        CctProfile q = CctProfile.parse(preset);
+        check(q.qMode && q.interpolate(364056) == 2500 && q.interpolate(1708419) == 9000);
+        check(q.interpolate(364055) == 0 && q.interpolate(1708420) == 0);
+        check(q.interpolate(715408) == 3600 && q.interpolate(787801) == 3959);
+        check(q.interpolate(929982) == 4923 && q.interpolate(1146542) == 5942);
+        check(CctProfile.qKey(1, 0, 1, 1) == 0 && CctProfile.qKey(1, 1, Double.NaN, 1) == 0);
+        check(CctProfile.qKey(2, 1, .25, 1) == 250000);
+        check(CctProfile.historyKey(new JSONObject(), null) == 0);
+        settings.saveProfile(q);
+        check(new AppSettings(prefs).profile().qMode);
+        try { CctProfile.parse(preset.replace("q15", "other")); throw new AssertionError(); }
+        catch (JSONException expected) { }
+        // Fresh captures at lamp settings between the four calibration points.
+        int[][] samples = {{1177462, 6113}, {654257, 3344}, {1257406, 6606},
+                {1570140, 8474}, {858952, 4389}};
+        for (int[] sample : samples) check(q.interpolate(sample[0]) == sample[1]);
+        check(q.interpolate(0) == 0);
+        check(!p.qMode && CctProfile.parse(p.encode()).interpolate(5019) == 6000);
+        settings.saveProfile(p);
+        check(!new AppSettings(prefs).profile().qMode);
         System.out.println("CCT profile tests passed.");
     }
 }

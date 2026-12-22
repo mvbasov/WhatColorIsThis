@@ -153,7 +153,7 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
                         .put("neutralColorPoint", numbers(reference.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT), 3));
                 estimate(white, new JSONObject());
             } catch (JSONException | RuntimeException e) { white = new JSONObject(); }
-            if (BuildConfig.DIAGNOSTIC && wbRed > 0) {
+            if (wbRed > 0) {
                 try {
                     RggbChannelVector gains = reference.get(CaptureResult.COLOR_CORRECTION_GAINS);
                     if (gains != null) q = CctProfile.qKey(gains.getRed(), gains.getBlue(), wbRed, wbBlue);
@@ -169,7 +169,7 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
                     cameraId, activeLens) ? profile.interpolate(profile.qMode ? q : k) : 0;
             int display = calibratedKelvin == 0 ? k : calibratedKelvin;
             label = "\nWB ≈ " + ((display + 50) / 100 * 100) + (calibratedKelvin == 0 ? " K" : " K*");
-            if (BuildConfig.DIAGNOSTIC && profile != null && profile.qMode)
+            if (profile != null && profile.qMode)
                 label += calibratedKelvin == 0 ? " (no Q)" : " Q";
         }
         return label;

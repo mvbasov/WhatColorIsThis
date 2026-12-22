@@ -63,7 +63,24 @@ color matrices. The readout rounds to 100 K. An asterisk means the
 active profile adjusted the estimate. The temperature is for the light
 at calibration time. Reset WB if the light changes.
 
-### Try Q calibration in WCIT Q Diagnostic 2.21.0
+### Use a Q profile in the regular app (2.21.0 or later)
+
+1. In **WCIT Q Diagnostic**, open **Settings → Color temperature calibration**.
+   Choose **Copy profile** for your saved Q profile.
+2. In **What color is this?**, wait for the camera preview. Open **Settings →
+   Color temperature calibration → Import from clipboard**. Check the camera,
+   lens, range and **Q · grey 18%** label. Tap **Import** to replace the
+   current profile and enable the new one.
+3. Calibrate WB with **Photo grey (18%)**. Look for **K* Q**. When the
+   reference is paper or white, the camera gains are unavailable or Q is
+   outside the profile range, **(no Q)** indicates an unadjusted estimate.
+   If no camera estimate is available, the temperature stays blank.
+
+Version 1 profiles still work. Both formats use the same single profile
+slot. Keep a copy of the previous JSON before replacing it. Profile editing
+and the OnePlus preset are exclusive to the diagnostic app.
+
+### Prepare a Q profile in WCIT Q Diagnostic
 
 This test app has separate storage from both earlier apps. Allow camera
 access and wait for the rear preview. On a OnePlus CPH2447 with camera 0
@@ -81,7 +98,7 @@ To make a custom Q profile, use **Create Q from grey history**. Choose
 a grey-card WB record for each known lamp setting and enter its kelvin
 value. The editor uses the matched WB reference frame, even if the
 subsequent capture shows another object. Both Q and kelvin must increase.
-The regular app accepts only version 1 profiles.
+Use **Save** and then **Copy profile** to transfer it.
 
 The diagnostic export includes `device.diagnostics.lastCalibrationFrame.q15`
 when available. Q equals the camera red/blue gain ratio multiplied by the
@@ -134,22 +151,22 @@ Repeat these steps **for each light setting**.
    record the lamp setting, for example `VL120 6000 K`. Use this value
    as the reference when you create the profile.
 
-You can leave an existing temperature profile enabled. The editor uses
+You can leave an existing temperature profile enabled. The version 1 editor uses
 the original camera estimate (`device.diagnostics.cct`) before profile
 adjustment. A neutral grey result after WB is expected.
 
 #### Which history entries can I use?
 
-The editor lists captures with matched diagnostic metadata and a CCT
+The version 1 editor lists captures with matched diagnostic metadata and a CCT
 estimate from 1500 to 25000 K. The manufacturer and model must match
 the current phone. The first point selects the camera and lens for the
 profile. Estimates already in the profile are excluded.
 
-Captures without WB can qualify. For consistent reference points, use
+Captures without WB qualify only for version 1. For consistent reference points, use
 the grey card procedure above. Regular app captures lack the diagnostic
 metadata required by the editor.
 
-### Create a profile in WCIT Q Diagnostic
+### Create a version 1 profile in WCIT Q Diagnostic
 
 1. Open **Settings → Color temperature calibration → Create from history**.
 2. Select a previous diagnostic capture with a CCT estimate, enter the

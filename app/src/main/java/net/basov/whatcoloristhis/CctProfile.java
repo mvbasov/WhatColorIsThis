@@ -63,7 +63,7 @@ final class CctProfile {
         if (!(value instanceof JSONObject) || input.nextClean() != 0) throw new JSONException("Invalid JSON");
         JSONObject data = (JSONObject) value;
         int version = ColorHistory.integer(data, "version");
-        boolean q = BuildConfig.DIAGNOSTIC && version == 2
+        boolean q = version == 2
                 && "q15-mired-1e6".equals(data.opt("algorithm"));
         if (!"wcit-cct-profile".equals(data.opt("type")) || (version != 1 && !q))
             throw new JSONException("Unsupported profile");
