@@ -10,13 +10,13 @@ android {
     buildToolsVersion "35.0.0"
 
     defaultConfig {
-        applicationId (diagnostic ? 'net.basov.whatcoloristhis.diagnostic' : 'net.basov.whatcoloristhis')
+        applicationId (diagnostic ? 'net.basov.whatcoloristhis.diagnostic.q' : 'net.basov.whatcoloristhis')
         minSdk 24
         targetSdk 35
-        versionCode 25
-        versionName ("2.20.0" + (diagnostic ? "-diagnostic" : ""))
+        versionCode (diagnostic ? 26 : 25)
+        versionName (diagnostic ? '2.21.0-diagnostic' : '2.20.0')
         buildConfigField 'boolean', 'DIAGNOSTIC', diagnostic.toString()
-        manifestPlaceholders = [appLabel: diagnostic ? 'WCIT Diagnostic' : 'What color is this?']
+        manifestPlaceholders = [appLabel: diagnostic ? 'WCIT Q Diagnostic' : 'What color is this?']
         project.base.archivesName.set("WhatColorIsThis-v${versionName}")
     }
 

@@ -37,6 +37,24 @@ public final class CctProfileTest {
             try { CctProfile.parse(bad); throw new AssertionError(bad); }
             catch (JSONException expected) { }
         }
+        String preset = CctProfile.vl120().encode();
+        if (BuildConfig.DIAGNOSTIC) {
+            CctProfile q = CctProfile.parse(preset);
+            check(q.qMode && q.interpolate(364056) == 2500 && q.interpolate(1708419) == 9000);
+            check(q.interpolate(364055) == 0 && q.interpolate(1708420) == 0);
+            check(q.interpolate(715408) == 3600 && q.interpolate(787801) == 3959);
+            check(q.interpolate(929982) == 4923 && q.interpolate(1146542) == 5942);
+            check(CctProfile.qKey(1, 0, 1, 1) == 0 && CctProfile.qKey(1, 1, Double.NaN, 1) == 0);
+            check(CctProfile.qKey(2, 1, .25, 1) == 250000);
+            check(CctProfile.historyKey(new JSONObject(), null) == 0);
+            settings.saveProfile(q);
+            check(new AppSettings(prefs).profile().qMode);
+            try { CctProfile.parse(preset.replace("q15", "other")); throw new AssertionError(); }
+            catch (JSONException expected) { }
+        } else {
+            try { CctProfile.parse(preset); throw new AssertionError(); }
+            catch (JSONException expected) { }
+        }
         System.out.println("CCT profile tests passed.");
     }
 }

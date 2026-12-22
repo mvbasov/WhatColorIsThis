@@ -282,7 +282,7 @@ final class CameraController implements TextureView.SurfaceTextureListener,
                 if (awaitingCapture || reference != pending) return;
                 if (reference != null) {
                     if (timestamp >= lockedAt && reference.add(color)) {
-                        diagnostics.calibrated(timestamp);
+                        diagnostics.calibrated(timestamp, reference, settings.wbReference() == AppSettings.PHOTO_GREY);
                         finishBalance(reference);
                     }
                     return;

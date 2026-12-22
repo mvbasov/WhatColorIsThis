@@ -71,9 +71,12 @@ final class ProfileDialog {
         }
         button("Import from clipboard", v -> importProfile());
         if (BuildConfig.DIAGNOSTIC) {
-            button("Create from history", v -> new Editor(null).add());
+            if (activity.acceptsProfile(CctProfile.vl120()))
+                button("Use VL120 Q preset", v -> confirm(CctProfile.vl120()));
+            button("Create Q from grey history", v -> new Editor(null, true).add());
+            button("Create from history", v -> new Editor(null, false).add());
             if (p != null) {
-                button("Edit points", v -> new Editor(p).show());
+                button("Edit points", v -> new Editor(p, p.qMode).show());
                 button("Copy profile", v -> {
                     try {
                         activity.getSystemService(ClipboardManager.class)
@@ -98,10 +101,14 @@ final class ProfileDialog {
                 message("Profile does not match the available camera, or the camera is closed.");
                 return;
             }
-            new AlertDialog.Builder(activity).setTitle("Import and enable profile?")
-                    .setMessage(p.summary() + (settings.profile() == null ? "" : "\nReplaces the saved profile."))
-                    .setNegativeButton("Cancel", null).setPositiveButton("Import", (d, i) -> save(p)).show();
+            confirm(p);
         } catch (JSONException | RuntimeException error) { message("Cannot read a valid temperature profile"); }
+    }
+
+    private void confirm(CctProfile p) {
+        new AlertDialog.Builder(activity).setTitle("Import and enable profile?")
+                .setMessage(p.summary() + (settings.profile() == null ? "" : "\nReplaces the saved profile."))
+                .setNegativeButton("Cancel", null).setPositiveButton("Import", (d, i) -> save(p)).show();
     }
 
     private void save(CctProfile p) {
@@ -116,7 +123,14 @@ final class ProfileDialog {
         private final TreeMap<Integer, Integer> points;
         private AlertDialog dialog;
 
-        Editor(CctProfile p) {
+        private final boolean qMode;
+
+        private String keyLabel(int k) {
+            return qMode ? "Q " + k / 1_000_000.0 : k + " K";
+        }
+
+        Editor(CctProfile p, boolean qMode) {
+            this.qMode = qMode;
             identity = p;
             points = p == null ? new TreeMap<>() : p.copyPoints();
         }
@@ -127,7 +141,7 @@ final class ProfileDialog {
             String[] labels = new String[keys.size()];
             for (int i = 0; i < keys.size(); i++) {
                 int k = keys.get(i);
-                labels[i] = k + " K → " + points.get(k) + " K";
+                labels[i] = keyLabel(k) + " → " + points.get(k) + " K";
             }
             dialog = new AlertDialog.Builder(activity).setTitle("Estimate → Reference")
                     .setItems(labels, (d, i) -> edit(keys.get(i)))
@@ -160,19 +174,21 @@ final class ProfileDialog {
                 if (device == null) continue;
                 JSONObject frame = device.optJSONObject("diagnostics");
                 if (frame == null || !frame.optBoolean("matched")) continue;
-                int k = frame.optInt("cct");
-                if (!CctProfile.valid(k) || points.containsKey(k)) continue;
+                int k = qMode ? CctProfile.historyKey(frame, entry.wb) : frame.optInt("cct");
+                if ((qMode ? k <= 0 : !CctProfile.valid(k)) || points.containsKey(k)) continue;
                 String camera = device.optString("camera");
                 String lens = frame.optString("physicalCameraId", "");
                 if (!Build.MANUFACTURER.equals(device.optString("manufacturer"))
                         || !Build.MODEL.equals(device.optString("model")) || camera.isEmpty()) continue;
                 if (identity != null && !identity.matches(Build.MANUFACTURER, Build.MODEL, camera, lens)) continue;
-                labels.add(k + " K · " + entry.name + (entry.note.isEmpty() ? "" : "\n" + entry.note));
+                labels.add(keyLabel(k) + " · " + entry.name + (entry.note.isEmpty() ? "" : "\n" + entry.note));
                 values.add(k);
-                devices.add(new CctProfile(Build.MANUFACTURER, Build.MODEL, camera, lens));
+                CctProfile candidate = new CctProfile(Build.MANUFACTURER, Build.MODEL, camera, lens);
+                candidate.qMode = qMode;
+                devices.add(candidate);
             }
             if (labels.isEmpty()) {
-                message("No more matching measurements with a temperature estimate.");
+                message(qMode ? "Use a matched diagnostic capture with Photo grey (18%) WB." : "No more matching measurements with a temperature estimate.");
                 return;
             }
             new AlertDialog.Builder(activity).setTitle("Choose a measurement")
@@ -188,7 +204,7 @@ final class ProfileDialog {
             input.setHint("Reference K (1500–25000)");
             boolean existing = points.containsKey(k);
             if (existing) input.setText(String.valueOf(points.get(k)));
-            AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle("Estimate " + k + " K")
+            AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle("Estimate " + keyLabel(k))
                     .setView(input).setPositiveButton("OK", null).setNegativeButton("Cancel", null);
             if (existing) builder.setNeutralButton("Remove", (d, i) -> points.remove(k));
             AlertDialog editor = builder.create();

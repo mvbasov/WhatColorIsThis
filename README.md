@@ -63,7 +63,34 @@ color matrices. The readout rounds to 100 K. An asterisk means the
 active profile adjusted the estimate. The temperature is for the light
 at calibration time. Reset WB if the light changes.
 
-### Use a profile in either app
+### Try Q calibration in WCIT Q Diagnostic 2.21.0
+
+This test app has separate storage from both earlier apps. Allow camera
+access and wait for the rear preview. On a OnePlus CPH2447 with camera 0
+and physical lens 2, open **Settings → Color temperature calibration →
+Use VL120 Q preset → Import**. Copy any existing profile first if you
+want to keep it. The preset uses VL120 settings of 2500, 5000, 8000
+and 9000 K. Lamp settings are approximate references.
+
+Choose **Photo grey (18%)**, calibrate WB on the grey card and look for
+**K* Q**. Reset and recalibrate WB after changing the light. **(no Q)**
+means the app is showing the camera estimate. Check the reference, lens
+and profile range. If the camera cannot estimate CCT the readout is blank.
+
+To make a custom Q profile, use **Create Q from grey history**. Choose
+a grey-card WB record for each known lamp setting and enter its kelvin
+value. The editor uses the matched WB reference frame, even if the
+subsequent capture shows another object. Both Q and kelvin must increase.
+The regular app accepts only version 1 profiles.
+
+The diagnostic export includes `device.diagnostics.lastCalibrationFrame.q15`
+when available. Q equals the camera red/blue gain ratio multiplied by the
+WB red/blue coefficient ratio raised to 1.5. The version 2 profile stores
+pairs of rounded Q millionths and kelvin. The estimator interpolates
+reciprocal kelvin between adjacent Q points without extrapolation.
+The original CCT and Duv stay available alongside `cct.calibrated`.
+
+### Use a version 1 profile in either app
 
 1. Copy the profile JSON to the clipboard. Open **Settings → Color
    temperature calibration → Import from clipboard** with the camera open.
@@ -80,7 +107,7 @@ the unadjusted estimate. No profile changes RGB, WB gains or saved records.
 
 ### Preparing color temperature calibration measurements
 
-Use **WCIT Diagnostic** to save one grey card measurement per light
+Use **WCIT Q Diagnostic** to save one grey card measurement per light
 setting. Start with three points covering the warm end, middle and cool
 end of the range you use. The app accepts 2–50 points.
 
@@ -122,7 +149,7 @@ Captures without WB can qualify. For consistent reference points, use
 the grey card procedure above. Regular app captures lack the diagnostic
 metadata required by the editor.
 
-### Create a profile in WCIT Diagnostic
+### Create a profile in WCIT Q Diagnostic
 
 1. Open **Settings → Color temperature calibration → Create from history**.
 2. Select a previous diagnostic capture with a CCT estimate, enter the
@@ -451,7 +478,7 @@ The version name and code are in [app/build.gradle](app/build.gradle).
 ### Optional camera diagnostics
 
 Run `./make_apk.sh --diagnostic` (or add `--offline` with a warm cache).
-The **WCIT Diagnostic** APK uses `net.basov.whatcoloristhis.diagnostic`.
+The **WCIT Q Diagnostic** APK uses `net.basov.whatcoloristhis.diagnostic.q`.
 It has its own history, permissions and settings. Omit the flag to build
 the normal app. Install only the normal APK for everyday use.
 

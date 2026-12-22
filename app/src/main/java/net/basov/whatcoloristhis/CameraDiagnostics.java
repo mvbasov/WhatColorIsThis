@@ -111,7 +111,13 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
         sample = recent.get(timestamp);
     }
 
-    void calibrated(long timestamp) {
+    private double wbRed, wbBlue;
+    private int q;
+
+    void calibrated(long timestamp, WhiteBalance balance, boolean grey) {
+        wbRed = grey ? balance.r : 0;
+        wbBlue = grey ? balance.b : 0;
+        q = 0;
         white = null;
         label = "";
         applied = null;
@@ -147,6 +153,12 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
                         .put("neutralColorPoint", numbers(reference.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT), 3));
                 estimate(white, new JSONObject());
             } catch (JSONException | RuntimeException e) { white = new JSONObject(); }
+            if (BuildConfig.DIAGNOSTIC && wbRed > 0) {
+                try {
+                    RggbChannelVector gains = reference.get(CaptureResult.COLOR_CORRECTION_GAINS);
+                    if (gains != null) q = CctProfile.qKey(gains.getRed(), gains.getBlue(), wbRed, wbBlue);
+                } catch (RuntimeException unavailable) { q = 0; }
+            }
         }
         int k = white.optInt("cct");
         if (k == 0) return "";
@@ -154,9 +166,11 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
         if (label.isEmpty() || applied != profile) {
             applied = profile;
             calibratedKelvin = profile != null && profile.matches(Build.MANUFACTURER, Build.MODEL,
-                    cameraId, activeLens) ? profile.interpolate(k) : 0;
+                    cameraId, activeLens) ? profile.interpolate(profile.qMode ? q : k) : 0;
             int display = calibratedKelvin == 0 ? k : calibratedKelvin;
             label = "\nWB ≈ " + ((display + 50) / 100 * 100) + (calibratedKelvin == 0 ? " K" : " K*");
+            if (BuildConfig.DIAGNOSTIC && profile != null && profile.qMode)
+                label += calibratedKelvin == 0 ? " (no Q)" : " Q";
         }
         return label;
     }
@@ -177,6 +191,8 @@ final class CameraDiagnostics extends CameraCaptureSession.CaptureCallback {
         if (calibrated) {
             JSONObject last = frame(referenceTime, reference);
             estimate(last, used);
+            if (q > 0 && activeLens.equals(last.optString("physicalCameraId", "")))
+                last.put("q15", q / 1_000_000.0);
             data.put("lastCalibrationFrame", last);
         }
         if (used.length() > 0) data.put("physicalSensors", used);

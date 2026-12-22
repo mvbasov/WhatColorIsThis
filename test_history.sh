@@ -32,6 +32,6 @@ java -m "$compiler" "$out/BuildConfig.java" -encoding UTF-8 -cp "$jar" -d "$out"
 java -cp "$out:$jar" net.basov.whatcoloristhis.ColorHistoryTest
 java -cp "$out:$jar" net.basov.whatcoloristhis.AppSettingsTest
 java -cp "$out:$jar" net.basov.whatcoloristhis.MeasurementTest
+java -cp "$out:$jar" net.basov.whatcoloristhis.CctProfileTest
 done
 java -cp "$out:$jar" net.basov.whatcoloristhis.IlluminantTest
-java -cp "$out:$jar" net.basov.whatcoloristhis.CctProfileTest
